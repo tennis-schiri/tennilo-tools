@@ -1,5 +1,18 @@
 # Versionsverlauf
 
+## 0.3.1 – 2026-12-15
+- Gemeinsame Versionsnummer für Firefox, Chrome und Edge.
+- Originales TENNILO-Icon in 16, 32, 48 und 128 px; keine Neugestaltung.
+- Chromium-ZIP enthält Icons und wird vollständig geprüft.
+- Store-Unterlagen und gesonderter Upload für Datenschutzinformation vorbereitet; keine öffentliche Produktseite.
+- Unterstützte Browser auf Firefox, Chrome und Edge beschränkt.
+- Firefox 0.2.2 signiert und live; Chromium 0.3.0 in Chrome und Edge erfolgreich getestet. Neue Builds und Store-Freigaben ausstehend.
+
+## 0.3.0 – 2026-12-15 (Chromium)
+- Manifest V3 mit Service Worker und Alarms; gemeinsame Firefox-Basis.
+- Chrome und Edge im Anwender-Praxistest bestätigt.
+
+
 ## 0.2.2 – 2026-12-15
 - nuTurnier-Sitzungsübersicht anhand eindeutiger sichtbarer Turnierkennung und Übersicht-Merkmale erkennen.
 - Kontext-Hinweise für Übersicht, Cockpit und andere Seiten.

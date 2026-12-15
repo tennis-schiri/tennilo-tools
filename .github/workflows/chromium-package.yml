@@ -16,6 +16,13 @@ jobs:
           node-version: '24'
       - name: Test shared page recognition and Chromium scheduler
         run: node --test tests/overview.test.cjs tests/chromium.test.cjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build original brand icons
+        run: |
+          python -m pip install "Pillow>=12,<13"
+          python scripts/prepare_icons.py
       - name: Build Chromium Manifest V3 package
         run: |
           set -eu
@@ -25,10 +32,20 @@ jobs:
           for dir in chromium-*/; do
             version="${dir#chromium-}"
             version="${version%/}"
-            (cd "$dir" && zip -q "../tennilo-tools-${version}-chromium.zip" ./*)
+            (cd "$dir" && zip -qr "../tennilo-tools-${version}-chromium.zip" ./*)
           done
+      - name: Verify package completeness
+        run: python scripts/verify_chromium_zip.py dist/tennilo-tools-*-chromium.zip
       - uses: actions/upload-artifact@v4
         with:
           name: tennilo-tools-chromium
           path: dist/tennilo-tools-*-chromium.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tennilo-tools-store-assets
+          path: |
+            icons/tennilo-128.png
+            store/README.md
+            store/privacy.html
           if-no-files-found: error

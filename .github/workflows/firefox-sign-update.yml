@@ -41,6 +41,7 @@ jobs:
           for f in background.js content.js day.js popup.js; do node --check "$f"; done
           node --test tests/overview.test.cjs
           python -m unittest discover -s tests -v
+          python -m pip install "Pillow>=12,<13"
           python scripts/package.py
           mkdir -p extension-source signed
           unzip -q dist/*-unsigned.zip -d extension-source

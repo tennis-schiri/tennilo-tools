@@ -1,11 +1,13 @@
-# TENNILO Tools — 0.2.2
+# TENNILO Tools — 0.3.1
 
-Interner Firefox-Prototyp für die Turnierleitung. Öffentliches Quellrepository, keine Produktveröffentlichung, keine offizielle Verbindung zu nu oder anderen Plattformen.
+Interner Prototyp für die Turnierleitung. Offiziell unterstützte Testbrowser: Firefox, Chrome und Edge. Gemeinsame Version aus manifest.json. Öffentliches Quellrepository, keine Produktveröffentlichung, keine offizielle Verbindung zu nu oder anderen Plattformen.
 
 ## Installation (temporär)
-1. Repository über Code → Download ZIP laden und entpacken.
+1. [Firefox package](https://github.com/tennis-schiri/tennilo-tools/actions/workflows/firefox-package.yml) starten und das unsignierte ZIP aus dem Artefakt entpacken. Alternativ lokal `python -m pip install "Pillow>=12,<13"` und `python scripts/prepare_icons.py` im Repository ausführen.
 2. Firefox: `about:debugging#/runtime/this-firefox` öffnen, **Temporäres Add-on laden** wählen und die Datei `manifest.json` im entpackten Ordner auswählen.
 3. Das Add-on über das Erweiterungen-Menü öffnen. Nach einem Firefox-Neustart erneut laden.
+
+Chrome und Edge: [Chromium-Installation](chromium/README.md) und [Store-Einreichung](store/README.md). Andere Browser werden nicht aktiv unterstützt.
 
 ## Einrichtung am Anzeige-Laptop
 1. Regulär anmelden, Turnierübersicht öffnen.
@@ -37,7 +39,7 @@ Das Aktualisierungsintervall und die angelernten Schalter werden lokal im Firefo
 Die Erweiterung sendet keine erhobenen Daten an eigene oder fremde Dienste. Ausschließlich normale Navigation im bereits angemeldeten Turniercockpit; Intervall und angelernte Schaltflächen bleiben lokal im Firefox-Profil. Kein Login-Automatismus, keine Zugangsdatenverarbeitung, keine Änderung von Turnierdaten. Für den vollständigen Praxistest ist ein berechtigter nuTurnier-Veranstalterzugang nötig. Keine persönlichen Zugangsdaten in öffentliche Review-Hinweise schreiben.
 
 ## Teststatus
-0.1.0 und 0.1.1 wurden vom Anwender erfolgreich im echten Cockpit getestet. 0.1.4 wurde vom Anwender im ersten Praxistest bestätigt; die realen Grenzfälle der Datumserkennung und Wiederverbindung sind nicht vollständig geprüft. 0.2.0 wurde von Mozilla vorläufig freigegeben. 0.2.1 ergänzt den Update-Kanal. Signierung, FTPS-Veröffentlichung und echtes Firefox-Update sind noch nicht praktisch geprüft. Die Schalter müssen vor Ort angelernt werden. DOM-Strukturen und Redirect-Verhalten können Anpassungen erfordern. Zuerst mit dem zweiten Laptop und ohne Änderungen an der Turnierplanung testen.
+0.1.0 und 0.1.1 wurden vom Anwender erfolgreich im echten Cockpit getestet. 0.1.4 wurde vom Anwender im ersten Praxistest bestätigt; die realen Grenzfälle der Datumserkennung und Wiederverbindung sind nicht vollständig geprüft. 0.2.0 wurde von Mozilla vorläufig freigegeben. 0.2.1 ergänzt den Update-Kanal. 0.2.1 und 0.2.2 wurden automatisch signiert und per FTPS veröffentlicht. Chrome und Edge 0.3.0 wurden vom Anwender im Praxistest bestätigt. Automatische Firefox-Installation der Folgeversion und Store-Updates in Chrome und Edge müssen noch bestätigt werden. Die Schalter müssen vor Ort angelernt werden. DOM-Strukturen und Redirect-Verhalten können Anpassungen erfordern. Zuerst mit dem zweiten Laptop und ohne Änderungen an der Turnierplanung testen.
 
 ## Rechte
 Alle Rechte vorbehalten. Keine Open-Source-Lizenz. Interne Entwicklungsfassung.

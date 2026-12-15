@@ -2,7 +2,7 @@
 "use strict";
 const fs=require("node:fs");
 const path=require("node:path");
-const VERSION="0.3.0";
+const VERSION=JSON.parse(fs.readFileSync(path.resolve(__dirname,"..","manifest.json"),"utf8")).version;
 function replaceOnce(source,old,replacement,label){
   if(source.split(old).length!==2)throw Error("Chromium adapter: expected exactly one "+label);
   return source.replace(old,()=>replacement);
@@ -36,7 +36,8 @@ function transformBackground(source,scheduler){
 function build(input){
   const m=JSON.parse(input.manifest);
   delete m.browser_specific_settings;
-  m.manifest_version=3;m.version=VERSION;
+  m.manifest_version=3;
+  if(m.version!==VERSION)throw Error("Manifest version mismatch");
   m.minimum_chrome_version="120";
   m.description="Interner Chromium-Test: automatische Aktualisierung des Turniercockpits";
   m.host_permissions=m.permissions.filter(x=>x.startsWith("https://"));
@@ -70,5 +71,9 @@ if(require.main===module){
   const dir=path.join(root,"dist","chromium-"+VERSION);
   fs.rmSync(dir,{recursive:true,force:true});fs.mkdirSync(dir,{recursive:true});
   for(const [name,data] of Object.entries(files))fs.writeFileSync(path.join(dir,name),data);
+  const manifest=JSON.parse(files["manifest.json"]);
+  for(const name of new Set([...Object.values(manifest.icons),...Object.values(manifest.action.default_icon)])){
+    const dest=path.join(dir,name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,name),dest);
+  }
   console.log(dir);
 }

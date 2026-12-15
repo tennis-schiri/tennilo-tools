@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from prepare_icons import prepare
 
 ROOT = Path(__file__).resolve().parents[1]
 manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
@@ -9,6 +10,9 @@ version = manifest["version"]
 assert manifest["browser_specific_settings"]["gecko"]["id"] == "tools@tennilo.de"
 assert manifest["browser_specific_settings"]["gecko"]["data_collection_permissions"]["required"] == ["none"]
 names = {"manifest.json", manifest["browser_action"]["default_popup"], "popup.js"}
+prepare()
+names.update(manifest["icons"].values())
+names.update(manifest["browser_action"]["default_icon"].values())
 names.update(manifest["background"]["scripts"])
 for group in manifest["content_scripts"]:
     names.update(group["js"])

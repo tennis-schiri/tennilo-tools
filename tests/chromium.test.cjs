@@ -34,6 +34,9 @@ test("manifest MV3, narrow host and no Firefox update URL",()=>{
   assert.deepEqual(m.host_permissions,["https://tende-apps.liga.nu/*"]);
   assert.deepEqual(m.permissions,["tabs","storage","webNavigation","alarms"]);
   assert.equal(m.background.service_worker,"worker.js");
+  assert.deepEqual(Object.keys(m.icons),["16","32","48","128"]);
+  assert.equal(m.action.default_icon["32"],m.icons["32"]);
+  assert.equal(m.version,JSON.parse(read("manifest.json")).version);
   assert.ok(!m.browser_specific_settings&&!m.update_url&&!m.browser_action);
   assert.equal(m.content_scripts[0].js[0],"compat.js");
   assert.ok(!out["popup.html"].includes('value="15"'));
