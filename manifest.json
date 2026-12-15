@@ -33,5 +33,13 @@
       "id": "tools@tennilo.de",
       "strict_min_version": "115.0"
     }
+  },
+  "commands": {
+    "refresh-now": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "Turniercockpit jetzt aktualisieren"
+    }
   }
 }
