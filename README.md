@@ -1,4 +1,4 @@
-# TENNILO Tools — 0.2.1
+# TENNILO Tools — 0.2.2
 
 Interner Firefox-Prototyp für die Turnierleitung. Öffentliches Quellrepository, keine Produktveröffentlichung, keine offizielle Verbindung zu nu oder anderen Plattformen.
 
