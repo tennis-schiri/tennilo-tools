@@ -7,7 +7,7 @@ function identifyOverview(){
     !/^\/cgi-bin\/WebObjects\/nuTurnierTENDE\.woa\/wo\/[\d.]+\/?$/.test(location.pathname))return null;
   const text=(document.body?.innerText||"").replace(/\s+/g," ");
   if(!/\bnuTurnier\b/i.test(text.slice(0,1000))||
-     !/\bÜbersicht\b/u.test(text.slice(0,1000))||
+     !/(?:^|[^\p{L}\p{N}_])Übersicht(?![\p{L}\p{N}_])/u.test(text.slice(0,1000))||
      !text.includes("Allgemeine Daten")||!text.includes("Ansprechpartner")||!text.includes("Konkurrenzen"))return null;
   const ids=new Set();
   for(const a of document.querySelectorAll("a")){
