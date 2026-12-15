@@ -58,6 +58,32 @@ def remote_manifest():
             return None
         raise
 
+def ftp_read_optional(ftp, name, limit):
+    # A successful directory listing distinguishes absence from permission errors.
+    names = {filename for filename, facts in ftp.mlsd()}
+    if name not in names:
+        return None
+    data = io.BytesIO()
+    def collect(chunk):
+        if data.tell() + len(chunk) > limit:
+            raise ValueError("Unexpected FTP file size: " + name)
+        data.write(chunk)
+    ftp.retrbinary("RETR " + name, collect)
+    return data.getvalue()
+
+def check_remote_versions(ftp, entry):
+    stored = ftp_read_optional(ftp, "updates.json", 100_000)
+    if stored is not None:
+        check_version(json.loads(stored), entry)
+    try:
+        check_version(remote_manifest(), entry)
+    except HTTPError as exc:
+        # Some hosting configurations return 500 for a missing URL.
+        # Only bootstrap when an authenticated FTP listing proves absence.
+        if exc.code != 500 or stored is not None:
+            raise
+        print("Initial setup: HTTPS returned 500, manifest absent on FTPS")
+
 def check_version(old, new):
     if old is None:
         return
@@ -89,7 +115,6 @@ def publish(path):
     data = inspect_xpi(path, expected)
     version = expected["version"]
     entry = make_manifest(version, data)
-    check_version(remote_manifest(), entry)
     filename = f"tennilo-tools-{version}.xpi"
     raw = (json.dumps(entry, indent=2) + "\n").encode()
     host = os.environ["FTP_HOST"]
@@ -104,11 +129,17 @@ def publish(path):
         except error_perm:
             ftp.mkd("tools-updates")
             ftp.cwd("tools-updates")
-        # XPI first; advertise only after HTTPS download and hash verification.
-        atomic_upload(ftp, filename, data)
+        check_remote_versions(ftp, entry)
+        # XPI first; do not overwrite existing versioned bytes.
+        existing = ftp_read_optional(ftp, filename, 20_000_000)
+        if existing is None:
+            atomic_upload(ftp, filename, data)
+        elif existing != data:
+            raise ValueError("Refusing to overwrite existing XPI with different bytes")
         verify(BASE + filename, data)
-        check_version(remote_manifest(), entry)
-        atomic_upload(ftp, "updates.json", raw)
+        check_remote_versions(ftp, entry)
+        if ftp_read_optional(ftp, "updates.json", 100_000) != raw:
+            atomic_upload(ftp, "updates.json", raw)
         verify(BASE + "updates.json", raw)
     print("Verified update channel:", BASE + "updates.json")
     print("Signed XPI:", BASE + filename)
