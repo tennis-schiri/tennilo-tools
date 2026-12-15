@@ -46,7 +46,7 @@ jobs:
       - name: Install pinned Mozilla tooling
         run: npm install --global web-ext@10.10.0
       - name: Validate manifest
-        run: web-ext lint --source-dir extension-source
+        run: web-ext lint --source-dir extension-source --self-hosted
       - name: Sign on Mozilla (unlisted)
         env:
           WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
