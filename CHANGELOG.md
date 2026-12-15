@@ -1,5 +1,11 @@
 # Versionsverlauf
 
+## 0.2.2 – 2026-12-15
+- nuTurnier-Sitzungsübersicht anhand eindeutiger sichtbarer Turnierkennung und Übersicht-Merkmale erkennen.
+- Kontext-Hinweise für Übersicht, Cockpit und andere Seiten.
+- Popup-Version direkt aus dem Manifest beziehen.
+- Erste echte Update-Prüfung von 0.2.1 auf 0.2.2 vorgesehen; Praxistest ausstehend.
+
 ## 0.2.1 – 2026-12-15
 - HTTPS-Update-Kanal unter www.tennilo.de/tools-updates/updates.json.
 - Manuell auslösbarer Workflow für AMO-Signierung (unlisted) und FTPS-Publikation.
