@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "TENNILO Tools",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Interner Test: automatische Aktualisierung des Turniercockpits",
   "permissions": [
     "tabs",
@@ -34,12 +34,13 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "tools@tennilo.de",
-      "strict_min_version": "115.0",
+      "strict_min_version": "142.0",
       "data_collection_permissions": {
         "required": [
           "none"
         ]
-      }
+      },
+      "update_url": "https://www.tennilo.de/tools-updates/updates.json"
     }
   },
   "commands": {

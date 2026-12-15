@@ -6,6 +6,7 @@ async function call(type,extra={}){return browser.runtime.sendMessage({type,tabI
 async function render(){
   const s=await call("status");
   $("status").textContent=s.status;
+  $("update").textContent=s.pendingUpdate?"Update "+s.pendingUpdate+" bereit – wird nach Stopp der Automatik oder Firefox-Neustart installiert.":"";
   $("retry").textContent=s.recovering?(s.retryAt?"Nächster Versuch: "+new Date(s.retryAt).toLocaleTimeString("de-DE"):"Wiederverbindung läuft")+(s.error?" · "+s.error:""):"";
   $("day").textContent="Ziel: heute, "+s.day+(s.dayResult==="confirmed"?" · bestätigt":s.dayResult==="unavailable"?" · nicht verfügbar, Testansicht":s.dayResult==="unknown"?" · Datum nicht erkennbar":"");
   $("last").textContent=s.last?"Letztes Laden: "+new Date(s.last).toLocaleTimeString("de-DE"):"Noch keine automatische Aktualisierung";

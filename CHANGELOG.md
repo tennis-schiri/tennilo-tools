@@ -1,5 +1,12 @@
 # Versionsverlauf
 
+## 0.2.1 – 2026-12-15
+- HTTPS-Update-Kanal unter www.tennilo.de/tools-updates/updates.json.
+- Manuell auslösbarer Workflow für AMO-Signierung (unlisted) und FTPS-Publikation.
+- Firefox-Mindestversion 142, um die beiden vorherigen Validator-Warnungen zu adressieren.
+- Updates während aktiver Anzeige zurückstellen.
+- 0.2.0 vorläufig von Mozilla freigegeben; 0.2.1 Signierung und Live-Test ausstehend.
+
 ## 0.2.0 – 2026-12-15
 - Vorbereitung auf Mozilla-Signierung im Selbstvertrieb (unlisted).
 - Pflichtangabe zur Datenerfassung: keine Datenübertragung durch die Erweiterung.

@@ -1,0 +1,90 @@
+name: Firefox sign and publish update
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firefox-tools-update
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check required credentials
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -eu
+          : "${AMO_JWT_ISSUER:?Missing AMO_JWT_ISSUER}"
+          : "${AMO_JWT_SECRET:?Missing AMO_JWT_SECRET}"
+          : "${FTP_HOST:?Missing FTP_HOST}"
+          : "${FTP_USER:?Missing FTP_USER}"
+          : "${FTP_PASSWORD:?Missing FTP_PASSWORD}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate and prepare exact extension files
+        run: |
+          set -eu
+          for f in background.js content.js day.js popup.js; do node --check "$f"; done
+          python -m unittest discover -s tests -v
+          python scripts/package.py
+          mkdir -p extension-source signed
+          unzip -q dist/*-unsigned.zip -d extension-source
+      - name: Install pinned Mozilla tooling
+        run: npm install --global web-ext@10.10.0
+      - name: Validate manifest
+        run: web-ext lint --source-dir extension-source
+      - name: Sign on Mozilla (unlisted)
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: web-ext sign --source-dir extension-source --artifacts-dir signed --channel=unlisted --approval-timeout=900000
+      - name: Verify exactly one signed XPI
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.publish_update import inspect_xpi
+          paths = list(Path("signed").glob("*.xpi"))
+          assert len(paths) == 1, "Expected exactly one signed XPI"
+          inspect_xpi(paths[0], json.loads(Path("manifest.json").read_text()))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tennilo-tools-signed
+          path: signed/*.xpi
+          if-no-files-found: error
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: tennilo-tools-signed
+          path: signed
+      - name: Publish update via FTPS and verify HTTPS
+        env:
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: python scripts/publish_update.py signed/*.xpi

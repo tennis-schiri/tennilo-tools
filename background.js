@@ -1,6 +1,14 @@
 /* Build provenance: TT-MW-20261215-01 / 6f0b37a9 */
 "use strict";
 const states = new Map();
+let pendingUpdate=null;
+function applyPendingUpdate(){
+  if(pendingUpdate&&![...states.values()].some(s=>s.active||s.busy))browser.runtime.reload();
+}
+browser.runtime.onUpdateAvailable.addListener(details=>{
+  pendingUpdate=details.version||"neu";
+  applyPendingUpdate();
+});
 // Local profiles store only learned control locators and refresh preferences.
 const INTERVALS = [15,30,60,120];
 const RETRY_SECONDS = [10,20,40,60,120];
@@ -182,7 +190,7 @@ async function refresh(id){
     }else stop(s,"Angehalten: "+e.message);
   }
 }
-browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab geschlossen");states.delete(id);networkErrors.delete(id);});
+browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab geschlossen");states.delete(id);networkErrors.delete(id);applyPendingUpdate();});
 browser.runtime.onMessage.addListener(async(msg,sender)=>{
   if(msg.type==="learned"){
     const id=sender.tab?.id;if(id==null)return;
@@ -205,7 +213,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     await saveQueue;
     await loadProfile(s,p);
   }
-  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null,recovering:!!s.recovering,retries:s.retries||0,retryAt:s.retryAt||null,error:s.error||null};
+  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null,recovering:!!s.recovering,retries:s.retries||0,retryAt:s.retryAt||null,error:s.error||null,pendingUpdate};
   if(msg.type==="interval"){
     if(!p||s.active||!INTERVALS.includes(msg.seconds))throw Error("Intervall kann hier nicht geändert werden");
     await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
@@ -217,7 +225,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     saveQueue=job.catch(()=>{});await job;
     s.learn={};s.status="Anlerndaten für dieses Turnier gelöscht";return {ok:true};
   }
-  if(msg.type==="stop"){stop(s,"Manuell angehalten");return {ok:true};}
+  if(msg.type==="stop"){stop(s,"Manuell angehalten");applyPendingUpdate();return {ok:true};}
   if(msg.type==="learn"){
     if(s.active)throw Error("Zuerst Automatik stoppen");
     if(!p||p.kind!==(msg.mode==="overview"?"overview":"cockpit"))throw Error("Bitte passende Turnierseite öffnen");
