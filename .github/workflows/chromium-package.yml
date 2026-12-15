@@ -1,0 +1,34 @@
+name: Chromium test package
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test shared page recognition and Chromium scheduler
+        run: node --test tests/overview.test.cjs tests/chromium.test.cjs
+      - name: Build Chromium Manifest V3 package
+        run: |
+          set -eu
+          node scripts/build_chromium.cjs
+          for f in dist/chromium-*/*.js; do node --check "$f"; done
+          cd dist
+          for dir in chromium-*/; do
+            version="${dir#chromium-}"
+            version="${version%/}"
+            (cd "$dir" && zip -q "../tennilo-tools-${version}-chromium.zip" ./*)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tennilo-tools-chromium
+          path: dist/tennilo-tools-*-chromium.zip
+          if-no-files-found: error
