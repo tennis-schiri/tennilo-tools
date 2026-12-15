@@ -56,6 +56,23 @@ function classify(raw) {
     return null;
   }catch{return null;}
 }
+function isSessionOverview(raw){
+  try{
+    const u=new URL(raw);
+    return u.origin===ORIGIN&&/^\/cgi-bin\/WebObjects\/nuTurnierTENDE\.woa\/wo\/[\d.]+\/?$/.test(u.pathname);
+  }catch{return false;}
+}
+async function resolvePage(tab){
+  const known=classify(tab.url);
+  if(known)return known;
+  if(!isSessionOverview(tab.url)||tab.status!=="complete")return null;
+  try{
+    const r=await send(tab.id,{type:"identifyOverview"});
+    if(r?.kind!=="overview"||!/^\d{5,}$/.test(r.id)||r.url!==tab.url)return null;
+    const current=await browser.tabs.get(tab.id);
+    return current.url===tab.url?{kind:"overview",id:r.id}:null;
+  }catch{return null;}
+}
 function state(id){
   if(!states.has(id)) states.set(id,{active:false,seconds:30,status:"Bereit",last:null,learn:{},timer:null,busy:false,token:0});
   return states.get(id);
@@ -90,9 +107,9 @@ async function ready(id,s,token,accept){
   for(let n=0;n<40;n++){
     if(!s.active||s.token!==token) throw Error("Abgebrochen");
     const tab=await browser.tabs.get(id);
-    const p=classify(tab.url);
+    const p=await resolvePage(tab);
     if(hasNetworkFailure(id,s)||offline())throw transient("Netzwerkverbindung unterbrochen");
-    if(tab.status==="complete"&&!p)throw Error("Turnierseite verlassen oder Anmeldung abgelaufen");
+    if(tab.status==="complete"&&!p&&!isSessionOverview(tab.url))throw Error("Turnierseite verlassen oder Anmeldung abgelaufen");
     if(p&&p.id!==s.tournament)throw Error("Anderes Turnier geöffnet");
     if(tab.status==="complete" && p && p.id===s.tournament && accept(p)){
       try{const r=await send(id,{type:"inspect"});if(r.ready)return {tab,p,r};}catch{}
@@ -194,7 +211,9 @@ browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab 
 browser.runtime.onMessage.addListener(async(msg,sender)=>{
   if(msg.type==="learned"){
     const id=sender.tab?.id;if(id==null)return;
-    const p=classify(sender.url||sender.tab.url);
+    const senderUrl=sender.url||sender.tab.url;
+    if(sender.frameId!==0)return;
+    const p=classify(senderUrl)||(msg.mode==="overview"&&isSessionOverview(senderUrl)&&msg.overview?.kind==="overview"&&msg.overview.url===senderUrl&&/^\d{5,}$/.test(msg.overview.id)?{kind:"overview",id:msg.overview.id}:null);
     const expected=msg.mode==="overview"?"overview":"cockpit";
     if(!["overview","panel"].includes(msg.mode)||!p||p.kind!==expected||!msg.locator)return;
     const s=state(id);
@@ -208,7 +227,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     }catch(e){s.status="Speichern fehlgeschlagen: "+e.message;return {ok:false};}
   }
   const id=msg.tabId;if(!Number.isInteger(id))return;
-  const s=state(id);const tab=await browser.tabs.get(id);const p=classify(tab.url);
+  const s=state(id);const tab=await browser.tabs.get(id);const p=await resolvePage(tab);
   if(["status","start","learn","interval","forget"].includes(msg.type)){
     await saveQueue;
     await loadProfile(s,p);
