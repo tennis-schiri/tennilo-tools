@@ -60,6 +60,32 @@ async function ready(id,s,token,accept){
   }
   throw Error("Cockpit nicht erreichbar oder Anmeldung abgelaufen");
 }
+function sameTarget(a,b){
+  const x=a?.date,y=b?.date;
+  return !!x&&!!y&&x.d===y.d&&x.mo===y.mo&&(!x.y||!y.y||x.y===y.y);
+}
+function guard(s,token){if(!s.active||s.token!==token)throw Error("Abgebrochen");}
+async function restoreTarget(id,s,token,next){
+  if(!s.day||sameTarget(s.day,next.r.day))return;
+  guard(s,token);
+  s.status="Stelle Turniertag wieder her …";
+  // Wait briefly for the date control to render before deciding whether to act.
+  for(let n=0;n<10&&!next.r.day;n++){
+    await sleep(300);
+    guard(s,token);
+    next=await ready(id,s,token,p=>p.kind==="cockpit");
+  }
+  if(sameTarget(s.day,next.r.day))return;
+  guard(s,token);
+  const result=await send(id,{type:"restoreDay",target:s.day});
+  if(!result.ok)throw Error(result.reason+" ("+s.day.date.label+")");
+  for(let n=0;n<20;n++){
+    await sleep(350);guard(s,token);
+    const check=await ready(id,s,token,p=>p.kind==="cockpit");
+    if(sameTarget(s.day,check.r.day))return;
+  }
+  throw Error("Turniertag konnte nicht bestätigt werden");
+}
 async function refresh(id){
   const s=state(id);
   if(!s.active||s.busy)return;
@@ -69,10 +95,12 @@ async function refresh(id){
     const before=await browser.tabs.get(id);
     const p=classify(before.url);
     if(!p||p.kind!=="cockpit"||p.id!==s.tournament)throw Error("Anzeige-Tab wurde verlassen");
+    guard(s,token);
     s.status="Aktualisiere …";
     await browser.tabs.reload(id);
     await sleep(1200);
     let next=await ready(id,s,token,()=>true);
+    guard(s,token);
     if(next.p.kind==="overview"){
       s.status="Öffne Cockpit …";
       if(s.learn.overview&&s.learn.overview.id===s.tournament){
@@ -84,13 +112,14 @@ async function refresh(id){
       await sleep(1000);
       next=await ready(id,s,token,p=>p.kind==="cockpit");
     }
-    if(s.day && next.r.day!==s.day)throw Error("Turniertag hat sich geändert oder ist nicht erkennbar");
+    await restoreTarget(id,s,token,next);
+    guard(s,token);
     if(s.learn.panel&&s.learn.panel.id===s.tournament){
       const result=await send(id,{type:"clickLearned",locator:s.learn.panel.locator,panel:true});
       if(!result.clicked&&!result.closed)throw Error("Matchleiste nicht eindeutig erkannt; neu anlernen");
     }
     if(s.token!==token||!s.active)return;
-    s.last=new Date().toISOString();s.status="Cockpit erneut geladen";s.busy=false;schedule(id,s);
+    s.last=new Date().toISOString();s.status=s.day?"Cockpit geladen · "+s.day.date.label:"Cockpit geladen · Turniertag nicht erkannt";s.busy=false;schedule(id,s);
   }catch(e){if(s.token===token)stop(s,"Angehalten: "+e.message);}
 }
 browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab geschlossen");states.delete(id);});
@@ -116,7 +145,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     await saveQueue;
     await loadProfile(s,p);
   }
-  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null};
+  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:s.active?s.day?.date?.label||null:null};
   if(msg.type==="interval"){
     if(!p||s.active||!INTERVALS.includes(msg.seconds))throw Error("Intervall kann hier nicht geändert werden");
     await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
@@ -145,7 +174,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     const current=await browser.tabs.get(id);
     if(current.url!==tab.url)throw Error("Anzeige-Tab wurde verlassen");
     stop(s,"Bereit");s.active=true;s.seconds=msg.seconds;s.tournament=p.id;s.cockpitUrl=tab.url;s.day=r.day;
-    s.last=null;s.status="Automatik aktiv";schedule(id,s);return {ok:true};
+    s.last=null;s.status=r.day?"Automatik aktiv · "+r.day.date.label:"Automatik aktiv · Turniertag nicht erkannt";schedule(id,s);return {ok:true};
   }
   if(msg.type==="refresh"){if(!s.active)throw Error("Automatik zuerst starten");void refresh(id);return {ok:true};}
 });

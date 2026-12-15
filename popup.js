@@ -6,6 +6,7 @@ async function call(type,extra={}){return browser.runtime.sendMessage({type,tabI
 async function render(){
   const s=await call("status");
   $("status").textContent=s.status;
+  $("day").textContent=s.active?(s.day?"Fixierter Turniertag: "+s.day:"Turniertag nicht erkannt – automatische Tageskorrektur nicht verfügbar"):"Turniertag wird beim Start übernommen." ;
   $("last").textContent=s.last?"Letztes Laden: "+new Date(s.last).toLocaleTimeString("de-DE"):"Noch keine automatische Aktualisierung";
   if(first){$("interval").value=String(s.seconds);first=false;}
   $("start").disabled=s.active||s.page!=="cockpit";$("stop").disabled=!s.active;$("refresh").disabled=!s.active;

@@ -1,5 +1,10 @@
 # Versionsverlauf
 
+## 0.1.2 – 2026-12-15
+- Gewählten Turniertag beim Start fixieren, nach Reload prüfen und bei unterstützten Datumsauswahlen wiederherstellen.
+- Zieldatum und nicht erkannte Tage im Add-on anzeigen.
+- 0.1.1 im Praxistest erfolgreich; [Rückfallversion](https://github.com/tennis-schiri/tennilo-tools/commit/4f70016140f013ba04d7b30a57fb6a77289fdebf).
+
 ## 0.1.1 – 2026-12-15
 - Lokale Speicherung des Intervalls und der angelernten Schaltflächen je Turnier.
 - Reset der Anlerndaten; Automatik bleibt nach Neustart bewusst aus.

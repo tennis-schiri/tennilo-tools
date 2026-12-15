@@ -10,11 +10,6 @@ function selector(e){
   const a=[];while(e&&e!==document.body){let i=1,n=e;while((n=n.previousElementSibling))if(n.tagName===e.tagName)i++;a.unshift(e.tagName.toLowerCase()+":nth-of-type("+i+")");e=e.parentElement;}
   return "body>"+a.join(">");
 }
-function day(){
-  const nodes=[...document.querySelectorAll("button,select,[role=button],a")];
-  const found=nodes.filter(e=>visible(e)&&e.getBoundingClientRect().top<140).map(e=>(e.innerText||e.value||"").trim()).filter(t=>/^(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s+\d{1,2}\.\s*\d{1,2}\.?$/.test(t));
-  return [...new Set(found)].length===1?found[0]:null;
-}
 document.addEventListener("click",e=>{
   if(!armed||!e.isTrusted)return;
   const target=e.target instanceof Element?e.target.closest("button,a,[role=button],input[type=button]"):null;
@@ -24,7 +19,8 @@ document.addEventListener("click",e=>{
   void browser.runtime.sendMessage({type:"learned",mode,locator});
 },true);
 browser.runtime.onMessage.addListener(msg=>{
-  if(msg.type==="inspect")return Promise.resolve({ready:document.readyState!=="loading",day:day()});
+  if(msg.type==="inspect")return Promise.resolve({ready:document.readyState!=="loading",day:currentDay()});
+  if(msg.type==="restoreDay")return Promise.resolve(restoreDay(msg.target));
   if(msg.type==="arm"){armed=msg.mode;setTimeout(()=>{if(armed===msg.mode)armed=null;},30000);return Promise.resolve({ok:true});}
   if(msg.type==="clickLearned"){
     const l=msg.locator;const candidates=[...document.querySelectorAll(l.selector)];
