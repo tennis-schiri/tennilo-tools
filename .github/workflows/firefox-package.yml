@@ -1,0 +1,26 @@
+name: Firefox package
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax check
+        run: |
+          for f in background.js content.js day.js popup.js; do node --check "$f"; done
+      - name: Build unsigned submission ZIP
+        run: python scripts/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tennilo-tools-unsigned
+          path: dist/*-unsigned.zip
+          if-no-files-found: error

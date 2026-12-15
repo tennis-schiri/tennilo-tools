@@ -1,5 +1,12 @@
 # Versionsverlauf
 
+## 0.2.0 – 2026-12-15
+- Vorbereitung auf Mozilla-Signierung im Selbstvertrieb (unlisted).
+- Pflichtangabe zur Datenerfassung: keine Datenübertragung durch die Erweiterung.
+- Reproduzierbares ZIP-Paket über GitHub Actions; Funktionslogik unverändert.
+- Signierung und dauerhafte Installation noch ausstehend.
+- Referenz für den ersten erfolgreichen Praxistest von 0.1.4: [Commit](https://github.com/tennis-schiri/tennilo-tools/commit/cdd45c5933342bf9ae38ff350ccbcec1e8624631).
+
 ## 0.1.4 – 2026-12-15
 - Automatische Wiederverbindung bei Netzwerkproblemen mit fünf begrenzten Wiederholungen.
 - Status und nächster Wiederholungszeitpunkt im Add-on.
