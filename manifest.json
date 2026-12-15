@@ -1,0 +1,37 @@
+{
+  "manifest_version": 2,
+  "name": "TENNILO Tools",
+  "version": "0.1.0",
+  "description": "Interner Test: automatische Aktualisierung des Turniercockpits",
+  "permissions": [
+    "tabs",
+    "https://tende-apps.liga.nu/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "TENNILO Tools",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://tende-apps.liga.nu/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "tools@tennilo.de",
+      "strict_min_version": "115.0"
+    }
+  }
+}

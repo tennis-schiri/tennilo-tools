@@ -1,0 +1,19 @@
+/* TT-MW-20261215-01 / 12d479bf */
+"use strict";
+const $=id=>document.getElementById(id);
+let tabId;let first=true;
+async function call(type,extra={}){return browser.runtime.sendMessage({type,tabId,...extra});}
+async function render(){
+  const s=await call("status");
+  $("status").textContent=s.status;
+  $("last").textContent=s.last?"Letztes Laden: "+new Date(s.last).toLocaleTimeString("de-DE"):"Noch keine automatische Aktualisierung";
+  if(first){$("interval").value=String(s.seconds);first=false;}
+  $("start").disabled=s.active||s.page!=="cockpit";$("stop").disabled=!s.active;$("refresh").disabled=!s.active;
+  $("overview").disabled=s.active||s.page!=="overview";$("panel").disabled=s.active||s.page!=="cockpit";
+  $("learn").textContent="Angelernt: "+(s.learn.join(", ")||"noch nichts");
+}
+async function action(type,extra){try{await call(type,extra);await render();if(type==="learn")window.close();}catch(e){$("status").textContent=e.message;}}
+(async()=>{try{const [tab]=await browser.tabs.query({active:true,currentWindow:true});tabId=tab.id;await render();
+$("start").onclick=()=>action("start",{seconds:Number($("interval").value)});$("stop").onclick=()=>action("stop");$("refresh").onclick=()=>action("refresh");
+$("overview").onclick=()=>action("learn",{mode:"overview"});$("panel").onclick=()=>action("learn",{mode:"panel"});
+}catch(e){$("status").textContent=e.message;}})();
