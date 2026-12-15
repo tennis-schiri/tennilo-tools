@@ -27,7 +27,7 @@ function dateControls(){
   for(const e of document.querySelectorAll("select")){
     if(!topControl(e)||e.multiple||e.disabled||e.closest("form"))continue;
     const items=[...e.options].filter(o=>!o.disabled&&o.value!=="").map(o=>({node:o,date:optionDate(o)}));
-    if(items.length<2||items.some(x=>!x.date))continue;
+    if(items.length<1||items.some(x=>!x.date))continue;
     const selected=items.find(x=>x.node.selected);
     if(selected)controls.push({kind:"select",node:e,items,date:selected.date});
   }
@@ -55,7 +55,7 @@ function restoreDay(target){
   if(current&&sameDay(current.date,target.date))return {ok:true,unchanged:true};
   const controls=dateControls();
   // Never guess a navigation button or write to a match form.
-  if(controls.length!==1||controls[0].kind!==target.kind)return {ok:false,reason:"Tagesnavigation nicht eindeutig erkannt"};
+  if(controls.length!==1||(target.kind&&controls[0].kind!==target.kind))return {ok:false,reason:"Tagesnavigation nicht eindeutig erkannt"};
   const c=controls[0];
   const matches=c.items.filter(x=>sameDay(x.date,target.date));
   if(matches.length!==1)return {ok:false,reason:"Gewünschter Turniertag nicht eindeutig verfügbar"};

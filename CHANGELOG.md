@@ -1,5 +1,11 @@
 # Versionsverlauf
 
+## 0.1.3 – 2026-12-15
+- Ziel ist immer heute (Europe/Berlin), kein fixierter Starttag.
+- Tageswechsel automatisch berücksichtigen.
+- Eintägige Turniere und Testansichten vor dem Turnier nicht durch Datumsprüfung blockieren; Status meldet unbekannte oder nicht verfügbare Daten.
+- Verbindungsmanagement weiterhin offen.
+
 ## 0.1.2 – 2026-12-15
 - Gewählten Turniertag beim Start fixieren, nach Reload prüfen und bei unterstützten Datumsauswahlen wiederherstellen.
 - Zieldatum und nicht erkannte Tage im Add-on anzeigen.

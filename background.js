@@ -60,31 +60,37 @@ async function ready(id,s,token,accept){
   }
   throw Error("Cockpit nicht erreichbar oder Anmeldung abgelaufen");
 }
+function todayTarget(now=new Date()){
+  // German tournament calendar, independent of the laptop's configured timezone.
+  const parts=new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+  const get=k=>Number(parts.find(x=>x.type===k).value);
+  const d=get("day"),mo=get("month"),y=get("year");
+  return {date:{d,mo,y,label:[String(d).padStart(2,"0"),String(mo).padStart(2,"0"),y].join(".")}};
+}
 function sameTarget(a,b){
   const x=a?.date,y=b?.date;
   return !!x&&!!y&&x.d===y.d&&x.mo===y.mo&&(!x.y||!y.y||x.y===y.y);
 }
 function guard(s,token){if(!s.active||s.token!==token)throw Error("Abgebrochen");}
 async function restoreTarget(id,s,token,next){
-  if(!s.day||sameTarget(s.day,next.r.day))return;
+  s.day=todayTarget();
   guard(s,token);
-  s.status="Stelle Turniertag wieder her …";
-  // Wait briefly for the date control to render before deciding whether to act.
-  for(let n=0;n<10&&!next.r.day;n++){
-    await sleep(300);
-    guard(s,token);
+  if(sameTarget(s.day,next.r.day))return "confirmed";
+  // A single-day cockpit may not have a date navigation control at all.
+  for(let n=0;n<4&&!next.r.day;n++){
+    await sleep(300);guard(s,token);
     next=await ready(id,s,token,p=>p.kind==="cockpit");
   }
-  if(sameTarget(s.day,next.r.day))return;
+  if(sameTarget(s.day,next.r.day))return "confirmed";
   guard(s,token);
   const result=await send(id,{type:"restoreDay",target:s.day});
-  if(!result.ok)throw Error(result.reason+" ("+s.day.date.label+")");
-  for(let n=0;n<20;n++){
+  if(!result.ok)return next.r.day?"unavailable":"unknown";
+  for(let n=0;n<12;n++){
     await sleep(350);guard(s,token);
     const check=await ready(id,s,token,p=>p.kind==="cockpit");
-    if(sameTarget(s.day,check.r.day))return;
+    if(sameTarget(s.day,check.r.day))return "confirmed";
   }
-  throw Error("Turniertag konnte nicht bestätigt werden");
+  return "unavailable";
 }
 async function refresh(id){
   const s=state(id);
@@ -112,14 +118,17 @@ async function refresh(id){
       await sleep(1000);
       next=await ready(id,s,token,p=>p.kind==="cockpit");
     }
-    await restoreTarget(id,s,token,next);
+    const dayResult=await restoreTarget(id,s,token,next);
     guard(s,token);
     if(s.learn.panel&&s.learn.panel.id===s.tournament){
       const result=await send(id,{type:"clickLearned",locator:s.learn.panel.locator,panel:true});
       if(!result.clicked&&!result.closed)throw Error("Matchleiste nicht eindeutig erkannt; neu anlernen");
     }
     if(s.token!==token||!s.active)return;
-    s.last=new Date().toISOString();s.status=s.day?"Cockpit geladen · "+s.day.date.label:"Cockpit geladen · Turniertag nicht erkannt";s.busy=false;schedule(id,s);
+    // Do not falsely label a future or past tournament date as today.
+    s.last=new Date().toISOString();s.dayResult=dayResult;
+    s.status=dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar";
+    s.busy=false;schedule(id,s);
   }catch(e){if(s.token===token)stop(s,"Angehalten: "+e.message);}
 }
 browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab geschlossen");states.delete(id);});
@@ -145,7 +154,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     await saveQueue;
     await loadProfile(s,p);
   }
-  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:s.active?s.day?.date?.label||null:null};
+  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null};
   if(msg.type==="interval"){
     if(!p||s.active||!INTERVALS.includes(msg.seconds))throw Error("Intervall kann hier nicht geändert werden");
     await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
@@ -173,8 +182,8 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
     const current=await browser.tabs.get(id);
     if(current.url!==tab.url)throw Error("Anzeige-Tab wurde verlassen");
-    stop(s,"Bereit");s.active=true;s.seconds=msg.seconds;s.tournament=p.id;s.cockpitUrl=tab.url;s.day=r.day;
-    s.last=null;s.status=r.day?"Automatik aktiv · "+r.day.date.label:"Automatik aktiv · Turniertag nicht erkannt";schedule(id,s);return {ok:true};
+    stop(s,"Bereit");s.active=true;s.seconds=msg.seconds;s.tournament=p.id;s.cockpitUrl=tab.url;s.day=todayTarget();s.dayResult=sameTarget(s.day,r.day)?"confirmed":r.day?"unavailable":"unknown";
+    s.last=null;s.status="Automatik aktiv · Heute "+s.day.date.label;schedule(id,s);return {ok:true};
   }
   if(msg.type==="refresh"){if(!s.active)throw Error("Automatik zuerst starten");void refresh(id);return {ok:true};}
 });
