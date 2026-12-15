@@ -12,6 +12,10 @@ const content=fs.readFileSync("content.js","utf8");
 const overview="nuTurnier Übersicht 954878 - Test Allgemeine Daten Ansprechpartner Konkurrenzen";
 function identify(text,labels,raw){const c=contentContext(text,labels,raw);vm.runInContext(content,c);return JSON.parse(JSON.stringify(vm.runInContext("identifyOverview()",c)));}
 test("session overview identified",()=>assert.deepEqual(identify(overview,["954878 - Test"]),{kind:"overview",id:"954878",url}));
+test("Unicode word boundaries reject partial overview labels",()=>{
+ assert.equal(identify(overview.replace("Übersicht","GesamtÜbersicht"),["954878 - Test"]),null);
+ assert.equal(identify(overview.replace("Übersicht","Übersichtsseite"),["954878 - Test"]),null);
+});
 test("not a login or unrelated session page",()=>assert.equal(identify("nuTurnier Anmeldung",["954878 - Test"]),null));
 test("ambiguous tournament ids rejected",()=>assert.equal(identify(overview,["954878 - Test","954879 - Other"]),null));
 test("no visible tournament id rejected",()=>assert.equal(identify(overview,["Test"]),null));
