@@ -1,11 +1,12 @@
 {
   "manifest_version": 2,
   "name": "TENNILO Tools",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Interner Test: automatische Aktualisierung des Turniercockpits",
   "permissions": [
     "tabs",
-    "https://tende-apps.liga.nu/*"
+    "https://tende-apps.liga.nu/*",
+    "storage"
   ],
   "background": {
     "scripts": [

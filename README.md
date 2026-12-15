@@ -1,4 +1,4 @@
-# TENNILO Tools — 0.1.0
+# TENNILO Tools — 0.1.1
 
 Interner Firefox-Prototyp für die Turnierleitung. Öffentliches Quellrepository, keine Produktveröffentlichung, keine offizielle Verbindung zu nu oder anderen Plattformen.
 
@@ -14,10 +14,10 @@ Interner Firefox-Prototyp für die Turnierleitung. Öffentliches Quellrepository
 4. Gewünschten Tag auswählen und im Add-on **Automatik starten**. Standard: 30 Sekunden.
 5. Mit **Automatik stoppen** beenden. **Jetzt aktualisieren** löst einen sofortigen Durchlauf aus.
 
-Die Einstellungen gelten nur für diesen Tab und diese Firefox-Sitzung. Kein Zugangsdatenzugriff, keine Speicherung von Matchdaten, keine externen Requests. Reload und Wiederöffnung nutzen die normale angemeldete Browser-Sitzung. Kein automatischer Login und keine Bearbeitung von Spielterminen. Unbekannte Seiten, abweichende Turnier-ID und nicht erkannte Schalter führen zum Stopp. Der erkannte Turniertag wird verglichen, noch nicht automatisch wieder ausgewählt. Wenn die Matchleiste ohne aria-expanded bereits geschlossen ist, kann der Prototyp vorsichtshalber stoppen. Die Zeitangabe bestätigt das erneute Laden, nicht die Aktualität der Serverdaten.
+Das Aktualisierungsintervall und die angelernten Schalter werden lokal im Firefox-Profil gespeichert (Schalter separat je Turnier-ID). Nach erneutem Laden des Add-ons mit derselben ID oder Browserneustart stehen die Daten wieder zur Verfügung, sofern Firefox den lokalen Add-on-Speicher beibehält. Die Automatik startet aus Sicherheitsgründen nicht selbstständig: im gewünschten Anzeige-Tab einmal auf **Automatik starten** klicken. Über **Anlerndaten zurücksetzen** lassen sich die Schalter des geöffneten Turniers löschen. Beim Wechsel auf ein anderes Turnier die Schalter einmal neu anlernen. Keine Übernahme der nur im Arbeitsspeicher gehaltenen Anlerndaten aus 0.1.0. Kein Zugangsdatenzugriff, keine Speicherung von Matchdaten, keine externen Requests. Reload und Wiederöffnung nutzen die normale angemeldete Browser-Sitzung. Kein automatischer Login und keine Bearbeitung von Spielterminen. Unbekannte Seiten, abweichende Turnier-ID und nicht erkannte Schalter führen zum Stopp. Der erkannte Turniertag wird verglichen, noch nicht automatisch wieder ausgewählt. Wenn die Matchleiste ohne aria-expanded bereits geschlossen ist, kann der Prototyp vorsichtshalber stoppen. Die Zeitangabe bestätigt das erneute Laden, nicht die Aktualität der Serverdaten.
 
 ## Teststatus
-Noch nicht in der echten nuTurnier-Sitzung getestet. Die Schalter müssen vor Ort angelernt werden. DOM-Strukturen und Redirect-Verhalten können Anpassungen erfordern. Zuerst mit dem zweiten Laptop und ohne Änderungen an der Turnierplanung testen.
+0.1.0 wurde vom Anwender erfolgreich im echten Cockpit getestet. Die neue Speicherfunktion in 0.1.1 wurde mit einer nachgebildeten Browser-API geprüft; der Praxistest steht aus. Die Schalter müssen vor Ort angelernt werden. DOM-Strukturen und Redirect-Verhalten können Anpassungen erfordern. Zuerst mit dem zweiten Laptop und ohne Änderungen an der Turnierplanung testen.
 
 ## Rechte
 Alle Rechte vorbehalten. Keine Open-Source-Lizenz. Interne Entwicklungsfassung.

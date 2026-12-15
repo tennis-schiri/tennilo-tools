@@ -1,6 +1,10 @@
 /* Build provenance: TT-MW-20261215-01 / 6f0b37a9 */
 "use strict";
 const states = new Map();
+// Local profiles store only learned control locators and refresh preferences.
+const INTERVALS = [15,30,60,120];
+const INTERVAL_KEY = "tools.refresh.interval.v1";
+const profileKey = id => "tools.profile.v1."+id;
 const ORIGIN = "https://tende-apps.liga.nu";
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 function classify(raw) {
@@ -18,6 +22,22 @@ function state(id){
   if(!states.has(id)) states.set(id,{active:false,seconds:30,status:"Bereit",last:null,learn:{},timer:null,busy:false,token:0});
   return states.get(id);
 }
+async function loadProfile(s,p){
+  if(!p||s.active)return;
+  const key=profileKey(p.id);
+  const stored=await browser.storage.local.get([key,INTERVAL_KEY]);
+  if(s.active)return;
+  s.seconds=INTERVALS.includes(stored[INTERVAL_KEY])?stored[INTERVAL_KEY]:30;
+  s.learn=stored[key]||{};
+}
+async function rememberLocator(p,mode,locator){
+  const key=profileKey(p.id);
+  const stored=await browser.storage.local.get(key);
+  const learn={...(stored[key]||{}),[mode]:{id:p.id,locator}};
+  await browser.storage.local.set({[key]:learn});
+  return learn;
+}
+let saveQueue=Promise.resolve();
 function stop(s,msg){
   clearTimeout(s.timer);s.active=false;s.busy=false;s.token++;s.status=msg;
 }
@@ -79,14 +99,35 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     const id=sender.tab?.id;if(id==null)return;
     const p=classify(sender.url||sender.tab.url);
     const expected=msg.mode==="overview"?"overview":"cockpit";
-    if(!p||p.kind!==expected||!msg.locator)return;
-    const s=state(id);s.learn[msg.mode]={id:p.id,locator:msg.locator};
-    s.status=msg.mode==="panel"?"Matchleiste angelernt":"Cockpit-Schalter angelernt";
-    return {ok:true};
+    if(!["overview","panel"].includes(msg.mode)||!p||p.kind!==expected||!msg.locator)return;
+    const s=state(id);
+    if(s.active)return;
+    const job=saveQueue.then(()=>rememberLocator(p,msg.mode,msg.locator));
+    saveQueue=job.catch(()=>{});
+    try{
+      s.learn=await job;
+      s.status=msg.mode==="panel"?"Matchleiste gespeichert":"Cockpit-Schalter gespeichert";
+      return {ok:true};
+    }catch(e){s.status="Speichern fehlgeschlagen: "+e.message;return {ok:false};}
   }
   const id=msg.tabId;if(!Number.isInteger(id))return;
   const s=state(id);const tab=await browser.tabs.get(id);const p=classify(tab.url);
-  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:Object.keys(s.learn),page:p?.kind||null};
+  if(["status","start","learn","interval","forget"].includes(msg.type)){
+    await saveQueue;
+    await loadProfile(s,p);
+  }
+  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null};
+  if(msg.type==="interval"){
+    if(!p||s.active||!INTERVALS.includes(msg.seconds))throw Error("Intervall kann hier nicht geändert werden");
+    await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
+    s.seconds=msg.seconds;return {ok:true};
+  }
+  if(msg.type==="forget"){
+    if(!p||s.active)throw Error("Zuerst Automatik stoppen und Turnier öffnen");
+    const job=saveQueue.then(()=>browser.storage.local.remove(profileKey(p.id)));
+    saveQueue=job.catch(()=>{});await job;
+    s.learn={};s.status="Anlerndaten für dieses Turnier gelöscht";return {ok:true};
+  }
   if(msg.type==="stop"){stop(s,"Manuell angehalten");return {ok:true};}
   if(msg.type==="learn"){
     if(s.active)throw Error("Zuerst Automatik stoppen");
@@ -97,9 +138,12 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
   }
   if(msg.type==="start"){
     if(!p||p.kind!=="cockpit")throw Error("Zuerst das Turniercockpit öffnen");
-    if(![15,30,60,120].includes(msg.seconds))throw Error("Ungültiges Intervall");
+    if(!INTERVALS.includes(msg.seconds))throw Error("Ungültiges Intervall");
     const r=await send(id,{type:"inspect"});
     if(!r.ready)throw Error("Cockpit noch nicht bereit");
+    await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
+    const current=await browser.tabs.get(id);
+    if(current.url!==tab.url)throw Error("Anzeige-Tab wurde verlassen");
     stop(s,"Bereit");s.active=true;s.seconds=msg.seconds;s.tournament=p.id;s.cockpitUrl=tab.url;s.day=r.day;
     s.last=null;s.status="Automatik aktiv";schedule(id,s);return {ok:true};
   }

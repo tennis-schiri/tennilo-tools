@@ -10,10 +10,14 @@ async function render(){
   if(first){$("interval").value=String(s.seconds);first=false;}
   $("start").disabled=s.active||s.page!=="cockpit";$("stop").disabled=!s.active;$("refresh").disabled=!s.active;
   $("overview").disabled=s.active||s.page!=="overview";$("panel").disabled=s.active||s.page!=="cockpit";
-  $("learn").textContent="Angelernt: "+(s.learn.join(", ")||"noch nichts");
+  $("interval").disabled=s.active||!s.page;
+  $("forget").disabled=s.active||!s.page||!s.learn.length;
+  $("learn").textContent="Lokal gespeichert: "+(s.learn.map(x=>x==="overview"?"Cockpit-Schalter":"Matchleiste").join(", ")||"noch nichts");
 }
 async function action(type,extra){try{await call(type,extra);await render();if(type==="learn")window.close();}catch(e){$("status").textContent=e.message;}}
 (async()=>{try{const [tab]=await browser.tabs.query({active:true,currentWindow:true});tabId=tab.id;await render();
 $("start").onclick=()=>action("start",{seconds:Number($("interval").value)});$("stop").onclick=()=>action("stop");$("refresh").onclick=()=>action("refresh");
 $("overview").onclick=()=>action("learn",{mode:"overview"});$("panel").onclick=()=>action("learn",{mode:"panel"});
+$("interval").onchange=()=>action("interval",{seconds:Number($("interval").value)});
+$("forget").onclick=()=>{if(confirm("Anlerndaten für dieses Turnier wirklich löschen?"))void action("forget");};
 }catch(e){$("status").textContent=e.message;}})();
