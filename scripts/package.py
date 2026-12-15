@@ -12,7 +12,8 @@ names = {"manifest.json", manifest["browser_action"]["default_popup"], "popup.js
 names.update(manifest["background"]["scripts"])
 for group in manifest["content_scripts"]:
     names.update(group["js"])
-assert version in (ROOT / "popup.html").read_text(encoding="utf-8")
+assert 'id="version"' in (ROOT / "popup.html").read_text(encoding="utf-8")
+assert "browser.runtime.getManifest().version" in (ROOT / "popup.js").read_text(encoding="utf-8")
 out = ROOT / "dist"
 out.mkdir(exist_ok=True)
 target = out / f"tennilo-tools-{version}-unsigned.zip"
