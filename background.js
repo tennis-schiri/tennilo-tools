@@ -3,6 +3,36 @@
 const states = new Map();
 // Local profiles store only learned control locators and refresh preferences.
 const INTERVALS = [15,30,60,120];
+const RETRY_SECONDS = [10,20,40,60,120];
+const networkErrors = new Map();
+// Firefox reports network failures separately from login redirects.
+browser.webNavigation.onErrorOccurred.addListener(details=>{
+  if(details.frameId!==0)return;
+  const s=states.get(details.tabId);
+  if(!s?.active||!s.busy)return;
+  const p=classify(details.url);
+  if(p?.id===s.tournament&&/^(?:NS_ERROR_(?:NET_TIMEOUT|CONNECTION_REFUSED|NET_RESET|NET_INTERRUPT|UNKNOWN_HOST|OFFLINE|PROXY_CONNECTION_REFUSED|NET_PARTIAL_TRANSFER|NET_INADEQUATE_SECURITY))$/.test(details.error)){
+    networkErrors.set(details.tabId,{token:s.token,url:details.url,error:details.error});
+  }
+});
+function transient(message){const e=new Error(message);e.transient=true;return e;}
+function retryDelay(attempt){return RETRY_SECONDS[attempt-1]??null;}
+function networkPage(raw){return typeof raw==="string"&&/^about:neterror(?:[?#]|$)/.test(raw);}
+function hasNetworkFailure(id,s){return networkErrors.get(id)?.token===s.token;}
+function offline(){return typeof navigator!=="undefined"&&navigator.onLine===false;}
+function retryAllowed(tab,s,id){
+  const p=classify(tab.url);
+  return p?.id===s.tournament||((networkPage(tab.url)||tab.url===s.failedUrl)&&s.recovering&&!!s.failedUrl);
+}
+function enqueueRetry(id,s,reason){
+  const delay=retryDelay((s.retries||0)+1);
+  if(delay===null){stop(s,"Angehalten: Verbindung nach 5 Wiederholungen nicht wiederhergestellt");return;}
+  s.retries=(s.retries||0)+1;s.recovering=true;s.busy=false;
+  s.status="Verbindung unterbrochen · Versuch "+s.retries+"/5 in "+delay+" s";
+  s.retryAt=Date.now()+delay*1000;s.error=reason;
+  clearTimeout(s.timer);s.timer=setTimeout(()=>refresh(id),delay*1000);
+}
+
 const INTERVAL_KEY = "tools.refresh.interval.v1";
 const profileKey = id => "tools.profile.v1."+id;
 const ORIGIN = "https://tende-apps.liga.nu";
@@ -39,7 +69,7 @@ async function rememberLocator(p,mode,locator){
 }
 let saveQueue=Promise.resolve();
 function stop(s,msg){
-  clearTimeout(s.timer);s.active=false;s.busy=false;s.token++;s.status=msg;
+  clearTimeout(s.timer);s.active=false;s.busy=false;s.token++;s.status=msg;s.recovering=false;s.retries=0;s.retryAt=null;s.failedUrl=null;s.error=null;
 }
 function schedule(id,s){
   clearTimeout(s.timer);
@@ -53,11 +83,16 @@ async function ready(id,s,token,accept){
     if(!s.active||s.token!==token) throw Error("Abgebrochen");
     const tab=await browser.tabs.get(id);
     const p=classify(tab.url);
+    if(hasNetworkFailure(id,s)||offline())throw transient("Netzwerkverbindung unterbrochen");
+    if(tab.status==="complete"&&!p)throw Error("Turnierseite verlassen oder Anmeldung abgelaufen");
+    if(p&&p.id!==s.tournament)throw Error("Anderes Turnier geöffnet");
     if(tab.status==="complete" && p && p.id===s.tournament && accept(p)){
       try{const r=await send(id,{type:"inspect"});if(r.ready)return {tab,p,r};}catch{}
     }
     await sleep(500);
   }
+  const tab=await browser.tabs.get(id);
+  if(classify(tab.url)?.id===s.tournament||hasNetworkFailure(id,s)||offline())throw transient("Zeitüberschreitung beim Laden");
   throw Error("Cockpit nicht erreichbar oder Anmeldung abgelaufen");
 }
 function todayTarget(now=new Date()){
@@ -96,14 +131,22 @@ async function refresh(id){
   const s=state(id);
   if(!s.active||s.busy)return;
   clearTimeout(s.timer);
-  s.busy=true;const token=++s.token;
+  s.busy=true;const token=++s.token;s.retryAt=null;networkErrors.delete(id);
   try{
     const before=await browser.tabs.get(id);
     const p=classify(before.url);
-    if(!p||p.kind!=="cockpit"||p.id!==s.tournament)throw Error("Anzeige-Tab wurde verlassen");
+    if(s.recovering){
+      if(!retryAllowed(before,s,id))throw Error("Anzeige-Tab wurde verlassen oder Anmeldung abgelaufen");
+    }else if(!p||p.kind!=="cockpit"||p.id!==s.tournament)throw Error("Anzeige-Tab wurde verlassen");
     guard(s,token);
-    s.status="Aktualisiere …";
-    await browser.tabs.reload(id);
+    s.status=s.recovering?"Verbindung wird wiederhergestellt …":"Aktualisiere …";
+    s.failedUrl=before.url;
+    if(offline())throw transient("Browser ist offline");
+    if(s.recovering&&(!p||p.kind!=="cockpit")){
+      await browser.tabs.update(id,{url:s.cockpitUrl});
+    }else{
+      await browser.tabs.reload(id);
+    }
     await sleep(1200);
     let next=await ready(id,s,token,()=>true);
     guard(s,token);
@@ -128,10 +171,18 @@ async function refresh(id){
     // Do not falsely label a future or past tournament date as today.
     s.last=new Date().toISOString();s.dayResult=dayResult;
     s.status=dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar";
-    s.busy=false;schedule(id,s);
-  }catch(e){if(s.token===token)stop(s,"Angehalten: "+e.message);}
+    s.busy=false;s.retries=0;s.recovering=false;s.retryAt=null;s.failedUrl=null;s.error=null;networkErrors.delete(id);schedule(id,s);
+  }catch(e){
+    if(s.token!==token||!s.active)return;
+    const failed=networkErrors.get(id);
+    // Retry only confirmed network errors, offline state, or same-tournament loading timeouts.
+    if(e.transient||hasNetworkFailure(id,s)||offline()){
+      if(failed?.token===token)s.failedUrl=failed.url;
+      enqueueRetry(id,s,e.message);
+    }else stop(s,"Angehalten: "+e.message);
+  }
 }
-browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab geschlossen");states.delete(id);});
+browser.tabs.onRemoved.addListener(id=>{const s=states.get(id);if(s)stop(s,"Tab geschlossen");states.delete(id);networkErrors.delete(id);});
 browser.runtime.onMessage.addListener(async(msg,sender)=>{
   if(msg.type==="learned"){
     const id=sender.tab?.id;if(id==null)return;
@@ -154,7 +205,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     await saveQueue;
     await loadProfile(s,p);
   }
-  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null};
+  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null,recovering:!!s.recovering,retries:s.retries||0,retryAt:s.retryAt||null,error:s.error||null};
   if(msg.type==="interval"){
     if(!p||s.active||!INTERVALS.includes(msg.seconds))throw Error("Intervall kann hier nicht geändert werden");
     await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});

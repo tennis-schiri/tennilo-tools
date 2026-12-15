@@ -1,5 +1,11 @@
 # Versionsverlauf
 
+## 0.1.4 – 2026-12-15
+- Automatische Wiederverbindung bei Netzwerkproblemen mit fünf begrenzten Wiederholungen.
+- Status und nächster Wiederholungszeitpunkt im Add-on.
+- Stopp bei abgelaufener Anmeldung, fremdem Turnier oder unbekannten Bedienelementen.
+- Zusätzliche Berechtigung webNavigation; keine neue externe Datenübertragung.
+
 ## 0.1.3 – 2026-12-15
 - Ziel ist immer heute (Europe/Berlin), kein fixierter Starttag.
 - Tageswechsel automatisch berücksichtigen.

@@ -6,6 +6,7 @@ async function call(type,extra={}){return browser.runtime.sendMessage({type,tabI
 async function render(){
   const s=await call("status");
   $("status").textContent=s.status;
+  $("retry").textContent=s.recovering?(s.retryAt?"Nächster Versuch: "+new Date(s.retryAt).toLocaleTimeString("de-DE"):"Wiederverbindung läuft")+(s.error?" · "+s.error:""):"";
   $("day").textContent="Ziel: heute, "+s.day+(s.dayResult==="confirmed"?" · bestätigt":s.dayResult==="unavailable"?" · nicht verfügbar, Testansicht":s.dayResult==="unknown"?" · Datum nicht erkennbar":"");
   $("last").textContent=s.last?"Letztes Laden: "+new Date(s.last).toLocaleTimeString("de-DE"):"Noch keine automatische Aktualisierung";
   if(first){$("interval").value=String(s.seconds);first=false;}
@@ -21,4 +22,5 @@ $("start").onclick=()=>action("start",{seconds:Number($("interval").value)});$("
 $("overview").onclick=()=>action("learn",{mode:"overview"});$("panel").onclick=()=>action("learn",{mode:"panel"});
 $("interval").onchange=()=>action("interval",{seconds:Number($("interval").value)});
 $("forget").onclick=()=>{if(confirm("Anlerndaten für dieses Turnier wirklich löschen?"))void action("forget");};
+setInterval(()=>{void render().catch(()=>{});},1000);
 }catch(e){$("status").textContent=e.message;}})();
