@@ -26,7 +26,7 @@ function setup(session={},alarms={},tabUrl=cockpit){
 }
 async function start(s){
   await s.run("ttReady");
-  await s.run('(()=>{const s=state(7);s.active=true;s.tournament="954878";s.cockpitUrl="'+cockpit+'";return schedule(7,s);})()');
+  await s.run('(()=>{const s=state(7);s.active=true;s.scrollMode="position";s.tournament="954878";s.cockpitUrl="'+cockpit+'";return schedule(7,s);})()');
 }
 test("manifest MV3, narrow host and no Firefox update URL",()=>{
   const m=JSON.parse(out["manifest.json"]);
@@ -53,6 +53,7 @@ test("sleeping worker restores same active tab",async()=>{
   const restart=setup(s.session,s.alarms);await restart.run("ttReady");
   assert.equal(restart.run("state(7).active"),true);
   assert.equal(restart.run("state(7).tournament"),"954878");
+  assert.equal(restart.run("state(7).scrollMode"),"position");
 });
 test("missing alarm repaired",async()=>{
   const s=setup();await start(s);

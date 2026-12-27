@@ -17,7 +17,9 @@ function sameDay(a,b){
 }
 function topControl(e){
   const r=e.getBoundingClientRect();
-  return visible(e)&&r.top>=0&&r.top<180;
+  // A browser may restore the window scroll before the refresh inspects the day.
+  const pageTop=r.top+(document.scrollingElement?.scrollTop||0);
+  return visible(e)&&((r.top>=0&&r.top<180)||(pageTop>=0&&pageTop<180));
 }
 function dateLabel(e){return parseDay(e.innerText||e.textContent||"")||parseDay(e.getAttribute("aria-label"))||parseDay(e.getAttribute("title"));}
 function optionDate(e){return parseDay(e.textContent)||parseDay(e.value);}

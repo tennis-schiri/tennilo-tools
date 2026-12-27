@@ -1,5 +1,11 @@
 # Versionsverlauf
 
+## 0.3.2 – 2026-12-27
+- Drei lokal gespeicherte Scrollmodi nach AutoRefresh: aktuelle Uhrzeit (Standard), aktuelle Position, Seitenanfang.
+- Automatische Zeitausrichtung mit Vorrang für erkennbare laufende Spiele und Positions-Fallback bei unklarer Zeitachse.
+- Unveränderte Refresh-, Tages- und Netzwerklogik; gemeinsamer Firefox-/Chromium-Quellcode.
+- Simulationstests; Praxistest im angemeldeten Cockpit ausstehend.
+
 ## 0.3.1 – 2026-12-15
 - Gemeinsame Versionsnummer für Firefox, Chrome und Edge.
 - Originales TENNILO-Icon in 16, 32, 48 und 128 px; keine Neugestaltung.

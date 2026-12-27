@@ -17,6 +17,7 @@ jobs:
       - name: JavaScript syntax check
         run: |
           for f in background.js content.js day.js popup.js; do node --check "$f"; done
+          node --test tests/*.test.cjs
       - name: Build unsigned submission ZIP
         run: |
           python -m pip install "Pillow>=12,<13"

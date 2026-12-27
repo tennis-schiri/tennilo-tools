@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: '24'
       - name: Test shared page recognition and Chromium scheduler
-        run: node --test tests/overview.test.cjs tests/chromium.test.cjs
+        run: node --test tests/*.test.cjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

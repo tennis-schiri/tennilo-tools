@@ -12,10 +12,11 @@ async function render(){
   $("retry").textContent=s.recovering?(s.retryAt?"Nächster Versuch: "+new Date(s.retryAt).toLocaleTimeString("de-DE"):"Wiederverbindung läuft")+(s.error?" · "+s.error:""):"";
   $("day").textContent="Ziel: heute, "+s.day+(s.dayResult==="confirmed"?" · bestätigt":s.dayResult==="unavailable"?" · nicht verfügbar, Testansicht":s.dayResult==="unknown"?" · Datum nicht erkennbar":"");
   $("last").textContent=s.last?"Letztes Laden: "+new Date(s.last).toLocaleTimeString("de-DE"):"Noch keine automatische Aktualisierung";
-  if(first){$("interval").value=String(s.seconds);first=false;}
+  if(first){$("interval").value=String(s.seconds);$("scrollMode").value=s.scrollMode;first=false;}
   $("start").disabled=s.active||s.page!=="cockpit";$("stop").disabled=!s.active;$("refresh").disabled=!s.active;
   $("overview").disabled=s.active||s.page!=="overview";$("panel").disabled=s.active||s.page!=="cockpit";
   $("interval").disabled=s.active||!s.page;
+  $("scrollMode").disabled=s.active||!s.page;
   $("forget").disabled=s.active||!s.page||!s.learn.length;
   $("learn").textContent="Lokal gespeichert: "+(s.learn.map(x=>x==="overview"?"Cockpit-Schalter":"Matchleiste").join(", ")||"noch nichts");
 }
@@ -24,6 +25,7 @@ async function action(type,extra){try{await call(type,extra);await render();if(t
 $("start").onclick=()=>action("start",{seconds:Number($("interval").value)});$("stop").onclick=()=>action("stop");$("refresh").onclick=()=>action("refresh");
 $("overview").onclick=()=>action("learn",{mode:"overview"});$("panel").onclick=()=>action("learn",{mode:"panel"});
 $("interval").onchange=()=>action("interval",{seconds:Number($("interval").value)});
+$("scrollMode").onchange=()=>action("scrollMode",{mode:$("scrollMode").value});
 $("forget").onclick=()=>{if(confirm("Anlerndaten für dieses Turnier wirklich löschen?"))void action("forget");};
 setInterval(()=>{void render().catch(()=>{});},1000);
 }catch(e){$("status").textContent=e.message;}})();

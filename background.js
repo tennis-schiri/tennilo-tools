@@ -42,6 +42,9 @@ function enqueueRetry(id,s,reason){
 }
 
 const INTERVAL_KEY = "tools.refresh.interval.v1";
+const SCROLL_KEY = "tools.refresh.scroll.v1";
+const SCROLL_MODES = ["position","time","top"];
+function scrollMode(value){return SCROLL_MODES.includes(value)?value:"time";}
 const profileKey = id => "tools.profile.v1."+id;
 const ORIGIN = "https://tende-apps.liga.nu";
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
@@ -74,15 +77,16 @@ async function resolvePage(tab){
   }catch{return null;}
 }
 function state(id){
-  if(!states.has(id)) states.set(id,{active:false,seconds:30,status:"Bereit",last:null,learn:{},timer:null,busy:false,token:0});
+  if(!states.has(id)) states.set(id,{active:false,seconds:30,scrollMode:"time",status:"Bereit",last:null,learn:{},timer:null,busy:false,token:0});
   return states.get(id);
 }
 async function loadProfile(s,p){
   if(!p||s.active)return;
   const key=profileKey(p.id);
-  const stored=await browser.storage.local.get([key,INTERVAL_KEY]);
+  const stored=await browser.storage.local.get([key,INTERVAL_KEY,SCROLL_KEY]);
   if(s.active)return;
   s.seconds=INTERVALS.includes(stored[INTERVAL_KEY])?stored[INTERVAL_KEY]:30;
+  s.scrollMode=scrollMode(stored[SCROLL_KEY]);
   s.learn=stored[key]||{};
 }
 async function rememberLocator(p,mode,locator){
@@ -166,6 +170,13 @@ async function refresh(id){
     guard(s,token);
     s.status=s.recovering?"Verbindung wird wiederhergestellt …":"Aktualisiere …";
     s.failedUrl=before.url;
+    // Keep the last good coordinates across network retries; never replace them
+    // with an error page or the half-restored cockpit.
+    if(!s.recovering){
+      s.scrollSnapshot=null;
+      try{s.scrollSnapshot=await send(id,{type:"captureScroll",tournament:s.tournament});}catch{}
+      guard(s,token);
+    }
     if(offline())throw transient("Browser ist offline");
     if(s.recovering&&(!p||p.kind!=="cockpit")){
       await browser.tabs.update(id,{url:s.cockpitUrl});
@@ -193,9 +204,24 @@ async function refresh(id){
       if(!result.clicked&&!result.closed)throw Error("Matchleiste nicht eindeutig erkannt; neu anlernen");
     }
     if(s.token!==token||!s.active)return;
+    // Scroll only after date selection and panel layout have settled. Scrolling
+    // is best-effort and must not stop or retry an otherwise successful reload.
+    await sleep(350);guard(s,token);
+    let scrollResult=null;
+    try{
+      const current=await browser.tabs.get(id);
+      if(classify(current.url)?.kind==="cockpit"&&classify(current.url)?.id===s.tournament){
+        guard(s,token);
+        scrollResult=await send(id,{type:"restoreScroll",tournament:s.tournament,
+          mode:scrollMode(s.scrollMode),snapshot:s.scrollSnapshot,dayResult});
+      }
+    }catch{}
+    guard(s,token);
+    s.scrollSnapshot=null;
     // Do not falsely label a future or past tournament date as today.
     s.last=new Date().toISOString();s.dayResult=dayResult;
     s.status=dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar";
+    if(scrollMode(s.scrollMode)==="time"&&scrollResult?.fallback)s.status+=scrollResult.ok?" · Uhrzeit nicht erkannt, Position als Ersatz":" · Uhrzeit und vorherige Position nicht verfügbar";
     s.busy=false;s.retries=0;s.recovering=false;s.retryAt=null;s.failedUrl=null;s.error=null;networkErrors.delete(id);schedule(id,s);
   }catch(e){
     if(s.token!==token||!s.active)return;
@@ -228,15 +254,20 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
   }
   const id=msg.tabId;if(!Number.isInteger(id))return;
   const s=state(id);const tab=await browser.tabs.get(id);const p=await resolvePage(tab);
-  if(["status","start","learn","interval","forget"].includes(msg.type)){
+  if(["status","start","learn","interval","scrollMode","forget"].includes(msg.type)){
     await saveQueue;
     await loadProfile(s,p);
   }
-  if(msg.type==="status")return {active:s.active,seconds:s.seconds,status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null,recovering:!!s.recovering,retries:s.retries||0,retryAt:s.retryAt||null,error:s.error||null,pendingUpdate};
+  if(msg.type==="status")return {active:s.active,seconds:s.seconds,scrollMode:scrollMode(s.scrollMode),status:s.status,last:s.last,learn:p?Object.keys(s.learn).filter(k=>s.learn[k]?.id===p.id):[],page:p?.kind||null,day:todayTarget().date.label,dayResult:s.active?s.dayResult||null:null,recovering:!!s.recovering,retries:s.retries||0,retryAt:s.retryAt||null,error:s.error||null,pendingUpdate};
   if(msg.type==="interval"){
     if(!p||s.active||!INTERVALS.includes(msg.seconds))throw Error("Intervall kann hier nicht geändert werden");
     await browser.storage.local.set({[INTERVAL_KEY]:msg.seconds});
     s.seconds=msg.seconds;return {ok:true};
+  }
+  if(msg.type==="scrollMode"){
+    if(!p||s.active||!SCROLL_MODES.includes(msg.mode))throw Error("Scrollmodus kann hier nicht geändert werden");
+    await browser.storage.local.set({[SCROLL_KEY]:msg.mode});
+    s.scrollMode=msg.mode;return {ok:true};
   }
   if(msg.type==="forget"){
     if(!p||s.active)throw Error("Zuerst Automatik stoppen und Turnier öffnen");
@@ -261,7 +292,7 @@ browser.runtime.onMessage.addListener(async(msg,sender)=>{
     const current=await browser.tabs.get(id);
     if(current.url!==tab.url)throw Error("Anzeige-Tab wurde verlassen");
     stop(s,"Bereit");s.active=true;s.seconds=msg.seconds;s.tournament=p.id;s.cockpitUrl=tab.url;s.day=todayTarget();s.dayResult=sameTarget(s.day,r.day)?"confirmed":r.day?"unavailable":"unknown";
-    s.last=null;s.status="Automatik aktiv · Heute "+s.day.date.label;schedule(id,s);return {ok:true};
+    s.scrollSnapshot=null;s.last=null;s.status="Automatik aktiv · Heute "+s.day.date.label;schedule(id,s);return {ok:true};
   }
   if(msg.type==="refresh"){if(!s.active)throw Error("Automatik zuerst starten");void refresh(id);return {ok:true};}
 });

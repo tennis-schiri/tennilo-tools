@@ -1,4 +1,4 @@
-# TENNILO Tools — Chromium 0.3.1 (interner Test)
+# TENNILO Tools — Chromium 0.3.2 (interner Test)
 Firefox, Chrome und Edge verwenden dieselbe Versionsnummer aus dem Firefox-Manifest; Veröffentlichungen sind getrennt. Die Chromium-Testfassung verwendet den aktuellen Firefox-Quellcode mit einem reproduzierbaren Manifest-V3-Build und einem Adapter für Chrome-APIs. Kein Umbau der Firefox-Dateien, kein öffentlicher Store-Eintrag.
 
 ## Installation
@@ -11,7 +11,7 @@ Firefox, Chrome und Edge verwenden dieselbe Versionsnummer aus dem Firefox-Manif
 - Manifest V3 Service Worker, kein künstliches Offenhalten des Workers. Browser-Alarme ab 30 Sekunden, Intervalle 30/60/120 Sekunden; Netzwerk-Wiederholungen 30/30/40/60/120 Sekunden.
 - Aktive Anzeige wird im flüchtigen Erweiterungs-Sitzungsspeicher gesichert. Nach normalem Worker-Schlaf kann derselbe Tab weiterlaufen; nach Browser-Neustart, Extension-Update oder unerwartetem Abbruch mitten im Reload muss die Automatik neu gestartet werden. Ein anderer Tab oder ein anderes Turnier wird nicht übernommen.
 - Alarme sind keine Echtzeit-Timer; Energiesparen, Standby und Browserlast können sie verzögern. Aktive Turnieranzeige mit ausgeschaltetem Standby testen.
-- Einstellungen und angelernte Schalter werden lokal pro Browser gespeichert, nicht synchronisiert. Die Session enthält nur den Anzeigezustand inklusive der Cockpit-Navigationsadresse; keine Speicherung von Zugangsdaten/Matchdaten, keine Übermittlung an eigene Dienste.
+- Einstellungen (einschließlich Scrollmodus) und angelernte Schalter werden lokal pro Browser gespeichert, nicht synchronisiert. Die Session enthält nur den Anzeigezustand inklusive der Cockpit-Navigationsadresse; keine Speicherung von Zugangsdaten/Matchdaten, keine Übermittlung an eigene Dienste.
 - Minimale Chromium-Basis: Chrome 120. Unterstützt und praktisch getestet: Chrome und Edge. Weitere Browser sind nicht Teil der Entwicklungsplanung.
 - Entwicklermodus ist nur für interne Tests, noch keine Store-Signierung oder automatischen Store-Updates. Bei einem neuen ZIP die Dateien im gleichen Ordner ersetzen und in der Erweiterungsverwaltung neu laden. Keine Unternehmensrichtlinien oder Sicherheitseinstellungen umgehen.
 - Für reguläre Chrome/Edge-Installationen und automatische Updates müssen die entsprechenden Store-Entwicklerkonten und nicht gelisteten bzw. ausgeblendeten Einträge separat eingerichtet werden. Weitere Browser sind nicht vorgesehen. Siehe [Store-Einreichung](../store/README.md).
