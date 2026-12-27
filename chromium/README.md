@@ -1,4 +1,4 @@
-# TENNILO Tools — Chromium 0.3.4 (interner Test)
+# TENNILO Tools — Chromium 0.3.5 (interner Test)
 Firefox, Chrome und Edge verwenden dieselbe Versionsnummer aus dem Firefox-Manifest; Veröffentlichungen sind getrennt. Die Chromium-Testfassung verwendet den aktuellen Firefox-Quellcode mit einem reproduzierbaren Manifest-V3-Build und einem Adapter für Chrome-APIs. Kein Umbau der Firefox-Dateien, kein öffentlicher Store-Eintrag.
 
 ## Installation

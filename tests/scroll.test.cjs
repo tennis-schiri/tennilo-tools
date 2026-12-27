@@ -138,7 +138,7 @@ test("refresh captures before reload and restores after day and panel",async()=>
     Object.assign(s,{active:true,tournament:"12345",scrollMode:"position",learn:{panel:{id:"12345",locator:{}}}});
     refresh(1)
   `,c);
-  assert.deepEqual(calls,["captureScroll","reload","day","clickLearned","restoreScroll","schedule"]);
+  assert.deepEqual(calls,["captureScroll","reload","day","clickLearned","restoreScroll","inspectPanel","schedule"]);
 });
 test("date control at document top is still recognized after native scroll restoration",()=>{
   const c=vm.createContext({document:{scrollingElement:{scrollTop:400}},visible:()=>true});

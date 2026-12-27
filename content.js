@@ -245,7 +245,8 @@ function zoomContainer(root,items){
     while(p.parentElement&&p.parentElement!==root)p=p.parentElement;
     if(p!==root&&p.style&&items.every(x=>p===x.node||p.contains(x.node))&&!items.some(x=>x.node===p))return p;
   }
-  return document.body?.style?document.body:null;
+  // Never zoom the whole page: responsive layout may reopen the match panel.
+  return null;
 }
 function alignRunning(root,items,axis,allowZoom=true){
   raiseGrid(root);
@@ -273,7 +274,7 @@ function alignRunning(root,items,axis,allowZoom=true){
   const allVisible=scrollActive(root,bounds,viewport);
   return {ok:true,running:items.length,complete:items.every(x=>x.complete)&&allVisible,zoomed};
 }
-function scrollToCurrentTime(){
+function scrollToCurrentTime(allowZoom=true){
   const axis=findTimeAxis();
   const running=runningMatches(axis);
   if(running.length){
@@ -285,7 +286,7 @@ function scrollToCurrentTime(){
       groups.get(item.root).push(item);
     }
     const results=[];
-    for(const [root,items] of groups)results.push(alignRunning(root,items,axis,groups.size===1));
+    for(const [root,items] of groups)results.push(alignRunning(root,items,axis,allowZoom&&groups.size===1));
     return {ok:true,running:running.length,complete:groups.size===1&&results.every(r=>r.complete),
       zoomed:results.some(r=>r.zoomed)};
   }
@@ -300,11 +301,49 @@ function restoreScroll(msg){
   resetDisplayZoom();
   if(msg.mode==="top"){scrollToTop();return {ok:true};}
   if(msg.mode==="time"&&msg.dayResult!=="unavailable"){
-    const result=scrollToCurrentTime();
+    const result=scrollToCurrentTime(msg.allowZoom!==false);
     if(result)return result;
   }
   const restored=restorePosition(msg.snapshot);
   return {ok:restored,fallback:msg.mode==="time"};
+}
+
+// Learn the actual open AND closed control signatures from the user's own
+// toggle. This is safe even if nuTurnier uses a custom button without ARIA.
+function uniqueControl(locator){
+  try{
+    const candidates=[...document.querySelectorAll(locator.selector)];
+    return candidates.length===1?candidates[0]:null;
+  }catch{return null;}
+}
+function learnClosedPanel(locator){
+  const e=uniqueControl(locator);
+  if(!e)return locator;
+  const closed=sig(e);
+  if(closed!==locator.signature){
+    locator.closedSignature=closed;
+    locator.closedExpanded=e.getAttribute("aria-expanded");
+  }
+  return locator;
+}
+function panelState(locator){
+  const e=uniqueControl(locator);
+  if(!e)return {state:"unknown",verified:false};
+  const signature=sig(e),expanded=e.getAttribute("aria-expanded");
+  const learnedClosed=typeof locator.closedSignature==="string"&&locator.closedSignature!==locator.signature;
+  if(learnedClosed&&signature===locator.closedSignature)return {state:"closed",verified:true};
+  if(signature===locator.signature)return {state:"open",verified:learnedClosed||locator.expanded==="true"};
+  // Old profiles may lack the recorded closed signature. Retain the previous
+  // explicit ARIA behavior, but never toggle an unknown control a second time.
+  if(!learnedClosed&&locator.expanded==="true"&&expanded==="false")return {state:"closed",verified:true};
+  return {state:"unknown",verified:false};
+}
+function clickPanel(locator){
+  const e=uniqueControl(locator),info=panelState(locator);
+  if(info.state==="closed")return {closed:true,verified:info.verified};
+  if(info.state!=="open"||!e||!visible(e)||e.matches(":disabled,[aria-disabled=true]"))return {clicked:false};
+  e.click();
+  return {clicked:true,verified:info.verified};
 }
 
 document.addEventListener("click",e=>{
@@ -313,7 +352,14 @@ document.addEventListener("click",e=>{
   if(!target||!visible(target))return;
   const mode=armed;armed=null;
   const locator={selector:selector(target),signature:sig(target),expanded:target.getAttribute("aria-expanded")};
-  void browser.runtime.sendMessage({type:"learned",mode,locator,overview:mode==="overview"?identifyOverview():null});
+  if(mode==="panel"){
+    const url=location.href;
+    // The trusted click continues normally; capture the collapsed state only
+    // after the site's own asynchronous layout has finished.
+    setTimeout(()=>{
+      if(location.href===url)void browser.runtime.sendMessage({type:"learned",mode,locator:learnClosedPanel(locator),overview:null});
+    },650);
+  }else void browser.runtime.sendMessage({type:"learned",mode,locator,overview:identifyOverview()});
 },true);
 browser.runtime.onMessage.addListener(msg=>{
   if(msg.type==="captureScroll")return Promise.resolve(cockpitMatches(msg.tournament)?captureScroll():null);
@@ -322,11 +368,12 @@ browser.runtime.onMessage.addListener(msg=>{
   if(msg.type==="inspect")return Promise.resolve({ready:document.readyState!=="loading",day:currentDay()});
   if(msg.type==="restoreDay")return Promise.resolve(restoreDay(msg.target));
   if(msg.type==="arm"){armed=msg.mode;setTimeout(()=>{if(armed===msg.mode)armed=null;},30000);return Promise.resolve({ok:true});}
+  if(msg.type==="inspectPanel")return Promise.resolve(cockpitMatches(msg.tournament)?panelState(msg.locator):{state:"unknown",verified:false});
   if(msg.type==="clickLearned"){
-    const l=msg.locator;const candidates=[...document.querySelectorAll(l.selector)];
+    const l=msg.locator;
+    if(msg.panel)return Promise.resolve(cockpitMatches(msg.tournament)?clickPanel(l):{clicked:false});const candidates=[...document.querySelectorAll(l.selector)];
     if(candidates.length!==1)return Promise.resolve({clicked:false});
     const e=candidates[0];
-    if(msg.panel&&l.expanded==="true"&&e.getAttribute("aria-expanded")==="false")return Promise.resolve({closed:true});
     if(!visible(e)||sig(e)!==l.signature||e.matches(":disabled,[aria-disabled=true]"))return Promise.resolve({clicked:false});
     e.click();return Promise.resolve({clicked:true});
   }

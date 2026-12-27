@@ -1,5 +1,10 @@
 # Versionsverlauf
 
+## 0.3.5 – 2026-12-27
+- Matchleiste nach der Scrollautomatik erneut prüfen; bei eindeutig offenem Zustand einmal schließen und ohne zusätzliche Zoomänderung ausrichten.
+- Beim Anlernen den offenen und geschlossenen Zustand erfassen; fehlende oder nicht bestätigte Matchleiste im Status sichtbar machen.
+- Keine Verkleinerung der gesamten Seite, um responsive Layoutwechsel zu vermeiden.
+
 ## 0.3.4 – 2026-12-27
 - Zusätzliche Aktualisierungsintervalle: 5, 15 und 30 Minuten in Firefox, Chrome und Edge.
 - Standardintervall und bisherige Auswahl bleiben unverändert.

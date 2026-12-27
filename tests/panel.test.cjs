@@ -1,0 +1,78 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const vm=require("node:vm");
+const cockpit="https://tende-apps.liga.nu/turnier/cockpit/12345";
+const plain=x=>JSON.parse(JSON.stringify(x));
+function fixture({aria=false,changes=true}={}){
+  let open=true,clicks=0,ambiguous=false;
+  const e={tagName:"BUTTON",innerText:"",
+    getAttribute(name){if(name==="aria-expanded"&&aria)return String(open);if(name==="title"&&changes)return open?"Matchleiste einklappen":"Matchleiste ausklappen";return null;},
+    querySelectorAll:()=>[],getBoundingClientRect:()=>({width:30,height:30}),matches:()=>false,click(){clicks++;open=!open;}};
+  const document={addEventListener(){},querySelectorAll:()=>ambiguous?[e,e]:[e]};
+  const c=vm.createContext({document,location:new URL(cockpit),getComputedStyle:()=>({visibility:"visible"}),browser:{runtime:{onMessage:{addListener(){}}}},e});
+  vm.runInContext(fs.readFileSync("content.js","utf8"),c);
+  const run=code=>vm.runInContext(code,c);
+  run('const locator={selector:"#panel",signature:sig(e),expanded:e.getAttribute("aria-expanded")}');
+  return {run,setOpen:value=>open=value,clicks:()=>clicks,setAmbiguous:()=>ambiguous=true};
+}
+test("training learns collapsed signature and already closed panel is not reopened",()=>{
+  const f=fixture();f.setOpen(false);f.run("learnClosedPanel(locator)");
+  assert.deepEqual(plain(f.run("panelState(locator)")),{state:"closed",verified:true});
+  assert.equal(f.run("clickPanel(locator)").closed,true);assert.equal(f.clicks(),0);
+  f.setOpen(true);assert.deepEqual(plain(f.run("panelState(locator)")),{state:"open",verified:true});
+  assert.equal(f.run("clickPanel(locator)").clicked,true);assert.equal(f.clicks(),1);
+  assert.equal(f.run("panelState(locator)").state,"closed");
+});
+test("legacy explicit aria-expanded still verifies closure",()=>{
+  const f=fixture({aria:true,changes:false});assert.equal(f.run("clickPanel(locator)").clicked,true);
+  assert.deepEqual(plain(f.run("panelState(locator)")),{state:"closed",verified:true});
+  assert.equal(f.run("clickPanel(locator)").closed,true);assert.equal(f.clicks(),1);
+});
+test("legacy identical control without aria is not verified for repeated clicks",()=>{
+  const f=fixture({aria:false,changes:false});
+  assert.equal(f.run("clickPanel(locator)").clicked,true);
+  assert.deepEqual(plain(f.run("panelState(locator)")),{state:"open",verified:false});
+});
+test("ambiguous selector is never clicked",()=>{
+  const f=fixture();f.setAmbiguous();
+  assert.equal(f.run("panelState(locator)").state,"unknown");
+  assert.equal(f.run("clickPanel(locator)").clicked,false);assert.equal(f.clicks(),0);
+});
+async function refreshFixture({panel=true,reopened=true,verified=true}={}){
+  const calls=[],ev=()=>({addListener(){}});let inspections=0;
+  const browser={runtime:{onUpdateAvailable:ev(),onMessage:ev()},webNavigation:{onErrorOccurred:ev()},commands:{onCommand:ev()},
+    tabs:{onRemoved:ev(),get:async()=>({url:cockpit,status:"complete"}),reload:async()=>calls.push("reload"),
+      sendMessage:async(id,msg)=>{
+        calls.push(msg.type+(msg.allowZoom===false?":noZoom":""));
+        if(msg.type==="captureScroll")return {page:{x:0,y:0},boxes:[]};
+        if(msg.type==="inspectPanel"){inspections++;return {state:inspections===1&&reopened?"open":"closed",verified};}
+        return {ok:true,clicked:true};
+      }}};
+  const c=vm.createContext({browser,URL,Intl,setTimeout:fn=>{fn();return 0;},clearTimeout(){},calls,panel});
+  vm.runInContext(fs.readFileSync("background.js","utf8"),c);
+  await vm.runInContext(`
+    schedule=()=>calls.push("schedule");
+    ready=async()=>({p:{kind:"cockpit"},r:{ready:true}});
+    restoreTarget=async(id,s)=>{s.day=todayTarget();return "confirmed";};
+    const s=state(1);
+    Object.assign(s,{active:true,tournament:"12345",learn:panel?{panel:{id:"12345",locator:{}}}:{}});
+    refresh(1)
+  `,c);
+  return {calls,status:vm.runInContext("state(1).status",c)};
+}
+test("late reopened panel is closed once and alignment repeated without zoom",async()=>{
+  const f=await refreshFixture();
+  assert.deepEqual(f.calls,["captureScroll","reload","clickLearned","restoreScroll","inspectPanel","clickLearned","restoreScroll:noZoom","inspectPanel","schedule"]);
+  assert.match(f.status,/Matchleiste geschlossen/);
+});
+test("unknown legacy state does not cause a second toggle",async()=>{
+  const f=await refreshFixture({verified:false});
+  assert.equal(f.calls.filter(x=>x==="clickLearned").length,1);
+  assert.match(f.status,/Matchleiste nicht bestätigt/);
+});
+test("missing per-tournament profile is explicitly identified",async()=>{
+  const f=await refreshFixture({panel:false});
+  assert.ok(!f.calls.includes("clickLearned"));
+  assert.match(f.status,/Matchleiste nicht angelernt/);
+});
