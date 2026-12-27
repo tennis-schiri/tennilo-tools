@@ -202,8 +202,15 @@ async function refresh(id){
     const panel=s.learn.panel?.id===s.tournament?s.learn.panel.locator:null;
     let panelResult=null;
     if(panel){
-      const result=await send(id,{type:"clickLearned",locator:panel,panel:true,tournament:s.tournament});
-      if(!result.clicked&&!result.closed)throw Error("Matchleiste nicht eindeutig erkannt; neu anlernen");
+      // During late DOM replacement the trained control can briefly disappear.
+      // Retry the lookup, not the toggle, until one action/closed state succeeds.
+      let result=null;
+      for(const wait of [0,350,700,1000]){
+        if(wait)await sleep(wait);guard(s,token);
+        result=await send(id,{type:"clickLearned",locator:panel,panel:true,tournament:s.tournament});
+        if(result.clicked||result.closed)break;
+      }
+      if(!result?.clicked&&!result?.closed)throw Error("Matchleiste nicht eindeutig erkannt; neu anlernen");
     }
     if(s.token!==token||!s.active)return;
     // Scroll only after date selection and panel layout have settled. Scrolling
@@ -219,25 +226,40 @@ async function refresh(id){
       }
     }catch{}
     guard(s,token);
-    // Verify after scrolling/zooming too; responsive layout or a late render
-    // can reopen the side panel. Retry only when the learned OPEN state is
-    // positively identified, never blindly toggle a legacy unknown state.
+    // Watch the settled layout for several seconds. A single early "closed"
+    // reading can miss asynchronous reopening. Never retry an unknown toggle.
     if(panel){
       try{
-        await sleep(350);guard(s,token);
         const inspect=()=>send(id,{type:"inspectPanel",locator:panel,tournament:s.tournament});
-        panelResult=await inspect();guard(s,token);
-        if(panelResult?.state==="open"&&panelResult.verified){
-          const retry=await send(id,{type:"clickLearned",locator:panel,panel:true,tournament:s.tournament});
-          if(retry.clicked||retry.closed){
-            await sleep(350);guard(s,token);
-            scrollResult=await send(id,{type:"restoreScroll",tournament:s.tournament,
-              mode:scrollMode(s.scrollMode),snapshot:s.scrollSnapshot,dayResult,allowZoom:false});
-            await sleep(350);guard(s,token);
-            panelResult=await inspect();
+        let openSamples=0,closedSamples=0,retries=0;
+        for(const wait of [350,500,700,900,1100,1100]){
+          await sleep(wait);guard(s,token);
+          panelResult=await inspect();guard(s,token);
+          openSamples=panelResult?.state==="open"&&panelResult.verified?openSamples+1:0;
+          closedSamples=panelResult?.state==="closed"&&panelResult.verified?closedSamples+1:0;
+          if(openSamples>=2&&retries<2){
+            const retry=await send(id,{type:"clickLearned",locator:panel,panel:true,tournament:s.tournament});
+            guard(s,token);
+            retries++;openSamples=0;closedSamples=0;
+            if(retry.clicked||retry.closed){
+              await sleep(500);guard(s,token);
+              scrollResult=await send(id,{type:"restoreScroll",tournament:s.tournament,
+                mode:scrollMode(s.scrollMode),snapshot:s.scrollSnapshot,dayResult,allowZoom:false});
+              // Require confirmation on later samples, not the old open state.
+              panelResult=null;
+            }
           }
         }
-      }catch{}
+        // If a correction occurred near the end, give it time to settle.
+        if(retries&&closedSamples<2){
+          for(let n=0;n<2;n++){
+            await sleep(500);guard(s,token);
+            panelResult=await inspect();guard(s,token);
+            closedSamples=panelResult?.state==="closed"&&panelResult.verified?closedSamples+1:0;
+          }
+        }
+        if(panelResult)panelResult={...panelResult,stable:closedSamples>=2};
+      }catch{panelResult=null;}
     }
     guard(s,token);
     s.scrollSnapshot=null;
@@ -245,7 +267,8 @@ async function refresh(id){
     s.last=new Date().toISOString();s.dayResult=dayResult;
     s.status=dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar";
     if(!panel)s.status+=" · Matchleiste nicht angelernt";
-    else if(panelResult?.state==="closed"&&panelResult.verified)s.status+=" · Matchleiste geschlossen";
+    else if(panelResult?.state==="closed"&&panelResult.verified&&panelResult.stable)s.status+=" · Matchleiste geschlossen";
+    else if(panelResult?.state==="open"&&panelResult.verified)s.status+=" · Matchleiste weiterhin offen";
     else s.status+=" · Matchleiste nicht bestätigt – ggf. neu anlernen";
     if(scrollMode(s.scrollMode)==="time"&&scrollResult?.fallback)s.status+=scrollResult.ok?" · Uhrzeit nicht erkannt, Position als Ersatz":" · Uhrzeit und vorherige Position nicht verfügbar";
     if(scrollMode(s.scrollMode)==="time"&&scrollResult?.running){

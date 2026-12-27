@@ -10,7 +10,7 @@ function fixture({aria=false,changes=true}={}){
     getAttribute(name){if(name==="aria-expanded"&&aria)return String(open);if(name==="title"&&changes)return open?"Matchleiste einklappen":"Matchleiste ausklappen";return null;},
     querySelectorAll:()=>[],getBoundingClientRect:()=>({width:30,height:30}),matches:()=>false,click(){clicks++;open=!open;}};
   const document={addEventListener(){},querySelectorAll:()=>ambiguous?[e,e]:[e]};
-  const c=vm.createContext({document,location:new URL(cockpit),getComputedStyle:()=>({visibility:"visible"}),browser:{runtime:{onMessage:{addListener(){}}}},e});
+  const c=vm.createContext({document,location:new URL(cockpit),window:{innerWidth:1000},getComputedStyle:()=>({visibility:"visible"}),browser:{runtime:{onMessage:{addListener(){}}}},e});
   vm.runInContext(fs.readFileSync("content.js","utf8"),c);
   const run=code=>vm.runInContext(code,c);
   run('const locator={selector:"#panel",signature:sig(e),expanded:e.getAttribute("aria-expanded")}');
@@ -39,14 +39,15 @@ test("ambiguous selector is never clicked",()=>{
   assert.equal(f.run("panelState(locator)").state,"unknown");
   assert.equal(f.run("clickPanel(locator)").clicked,false);assert.equal(f.clicks(),0);
 });
-async function refreshFixture({panel=true,reopened=true,verified=true}={}){
-  const calls=[],ev=()=>({addListener(){}});let inspections=0;
+async function refreshFixture({panel=true,reopened=true,verified=true,lateControl=false}={}){
+  const calls=[],ev=()=>({addListener(){}});let inspections=0,clicks=0;
   const browser={runtime:{onUpdateAvailable:ev(),onMessage:ev()},webNavigation:{onErrorOccurred:ev()},commands:{onCommand:ev()},
     tabs:{onRemoved:ev(),get:async()=>({url:cockpit,status:"complete"}),reload:async()=>calls.push("reload"),
       sendMessage:async(id,msg)=>{
         calls.push(msg.type+(msg.allowZoom===false?":noZoom":""));
         if(msg.type==="captureScroll")return {page:{x:0,y:0},boxes:[]};
-        if(msg.type==="inspectPanel"){inspections++;return {state:inspections===1&&reopened?"open":"closed",verified};}
+        if(msg.type==="clickLearned"){clicks++;if(lateControl&&clicks===1)return {clicked:false};}
+        if(msg.type==="inspectPanel"){inspections++;return {state:reopened&&[3,4].includes(inspections)?"open":"closed",verified};}
         return {ok:true,clicked:true};
       }}};
   const c=vm.createContext({browser,URL,Intl,setTimeout:fn=>{fn();return 0;},clearTimeout(){},calls,panel});
@@ -63,7 +64,7 @@ async function refreshFixture({panel=true,reopened=true,verified=true}={}){
 }
 test("late reopened panel is closed once and alignment repeated without zoom",async()=>{
   const f=await refreshFixture();
-  assert.deepEqual(f.calls,["captureScroll","reload","clickLearned","restoreScroll","inspectPanel","clickLearned","restoreScroll:noZoom","inspectPanel","schedule"]);
+  assert.deepEqual(f.calls,["captureScroll","reload","clickLearned","restoreScroll","inspectPanel","inspectPanel","inspectPanel","inspectPanel","clickLearned","restoreScroll:noZoom","inspectPanel","inspectPanel","schedule"]);
   assert.match(f.status,/Matchleiste geschlossen/);
 });
 test("unknown legacy state does not cause a second toggle",async()=>{
@@ -75,4 +76,29 @@ test("missing per-tournament profile is explicitly identified",async()=>{
   const f=await refreshFixture({panel:false});
   assert.ok(!f.calls.includes("clickLearned"));
   assert.match(f.status,/Matchleiste nicht angelernt/);
+});
+
+test("late control lookup retries without toggling an unknown control",async()=>{
+  const f=await refreshFixture({lateControl:true,reopened:false});
+  assert.equal(f.calls.filter(x=>x==="clickLearned").length,2);
+  assert.match(f.status,/Matchleiste geschlossen/);
+});
+test("relocated control is recovered only by unique learned identity",()=>{
+  const f=fixture();
+  f.run('document.querySelectorAll=s=>s==="#panel"?[]:[e]');
+  assert.equal(f.run("clickPanel(locator)").clicked,true);
+  assert.equal(f.clicks(),1);
+  f.setOpen(true);
+  f.run('document.querySelectorAll=s=>s==="#panel"?[]:[e,e]');
+  assert.equal(f.run("clickPanel(locator)").clicked,false);
+  assert.equal(f.clicks(),1);
+});
+test("actual linked panel width overrides a misleading static toggle icon",()=>{
+  const f=fixture({aria:false,changes:false});
+  f.run(`locator.controls="actual-panel";locator.openWidth=300;locator.closedWidth=0;
+    let width=300;document.getElementById=()=>({getBoundingClientRect:()=>({width,height:200,left:400})});
+  `);
+  assert.equal(f.run("panelState(locator).state"),"open");
+  f.run("width=0");
+  assert.deepEqual(plain(f.run("panelState(locator)")),{state:"closed",verified:true});
 });

@@ -310,31 +310,78 @@ function restoreScroll(msg){
 
 // Learn the actual open AND closed control signatures from the user's own
 // toggle. This is safe even if nuTurnier uses a custom button without ARIA.
-function uniqueControl(locator){
+const PANEL_CONTROLS="button,a,[role=button],input[type=button]";
+function directControl(locator){
   try{
     const candidates=[...document.querySelectorAll(locator.selector)];
     return candidates.length===1?candidates[0]:null;
   }catch{return null;}
 }
+function learnedSignatures(locator){
+  return [locator.signature,locator.closedSignature].filter(x=>typeof x==="string");
+}
+function samePanelControl(e,locator){
+  if(learnedSignatures(locator).includes(sig(e)))return true;
+  return !!locator.controls&&e.getAttribute("aria-controls")===locator.controls;
+}
+function uniqueControl(locator){
+  const direct=directControl(locator);
+  if(direct&&samePanelControl(direct,locator))return direct;
+  // A new row or toolbar wrapper can shift nth-of-type paths. An exact learned
+  // signature or the same explicit aria-controls target is required, uniquely.
+  const matches=[...document.querySelectorAll(PANEL_CONTROLS)].filter(e=>visible(e)&&samePanelControl(e,locator));
+  if(matches.length===1)return matches[0];
+  if(matches.length>1)return null;
+  // Compatibility for a legacy explicit ARIA toggle after it has closed.
+  if(direct&&locator.expanded==="true"&&direct.getAttribute("aria-expanded")==="false")return direct;
+  return null;
+}
+function controlledWidth(locator){
+  if(!locator.controls||typeof document.getElementById!=="function")return null;
+  const panel=document.getElementById(locator.controls);
+  if(!panel||!visible(panel))return 0;
+  const r=panel.getBoundingClientRect();
+  const viewport=window.innerWidth;
+  return Number.isFinite(viewport)&&Number.isFinite(r.left)?Math.max(0,Math.min(viewport,r.left+r.width)-Math.max(0,r.left)):r.width;
+}
+function labelPanelState(e){
+  const text=[e.getAttribute("title"),e.getAttribute("aria-label"),e.innerText].filter(Boolean).join(" ").toLowerCase();
+  if(!/(?:matchleiste|match[- ]?liste|match[- ]?list|match[- ]?panel)/.test(text))return null;
+  const close=/(?:einklappen|ausblenden|verbergen|hide|collapse)/.test(text);
+  const open=/(?:ausklappen|einblenden|anzeigen|show|expand)/.test(text);
+  return close!==open?(close?"open":"closed"):null;
+}
 function learnClosedPanel(locator){
-  const e=uniqueControl(locator);
-  if(!e)return locator;
-  const closed=sig(e);
-  if(closed!==locator.signature){
-    locator.closedSignature=closed;
-    locator.closedExpanded=e.getAttribute("aria-expanded");
+  const e=directControl(locator)||uniqueControl(locator);
+  if(e){
+    const closed=sig(e);
+    // Don't learn an unrelated replacement at a shifted structural path.
+    let before;try{before=JSON.parse(locator.signature);}catch{}
+    if(before?.[0]===e.tagName&&before?.[1]===e.getAttribute("role")&&closed!==locator.signature){
+      locator.closedSignature=closed;
+      locator.closedExpanded=e.getAttribute("aria-expanded");
+    }
   }
+  const width=controlledWidth(locator);
+  if(Number.isFinite(width)&&Number.isFinite(locator.openWidth)&&locator.openWidth-width>=40)locator.closedWidth=width;
   return locator;
 }
 function panelState(locator){
   const e=uniqueControl(locator);
   if(!e)return {state:"unknown",verified:false};
   const signature=sig(e),expanded=e.getAttribute("aria-expanded");
+  const width=controlledWidth(locator);
+  if(Number.isFinite(width)&&Number.isFinite(locator.openWidth)&&Number.isFinite(locator.closedWidth)&&locator.openWidth-locator.closedWidth>=40){
+    // Establish the state from the actual controlled region, not only its icon.
+    const threshold=(locator.openWidth+locator.closedWidth)/2;
+    return {state:width>=threshold?"open":"closed",verified:true};
+  }
+  const label=labelPanelState(e);
+  if(label)return {state:label,verified:true};
   const learnedClosed=typeof locator.closedSignature==="string"&&locator.closedSignature!==locator.signature;
   if(learnedClosed&&signature===locator.closedSignature)return {state:"closed",verified:true};
   if(signature===locator.signature)return {state:"open",verified:learnedClosed||locator.expanded==="true"};
-  // Old profiles may lack the recorded closed signature. Retain the previous
-  // explicit ARIA behavior, but never toggle an unknown control a second time.
+  if(locator.controls&&e.getAttribute("aria-controls")===locator.controls&&locator.expanded==="true"&&["true","false"].includes(expanded))return {state:expanded==="true"?"open":"closed",verified:true};
   if(!learnedClosed&&locator.expanded==="true"&&expanded==="false")return {state:"closed",verified:true};
   return {state:"unknown",verified:false};
 }
@@ -354,11 +401,15 @@ document.addEventListener("click",e=>{
   const locator={selector:selector(target),signature:sig(target),expanded:target.getAttribute("aria-expanded")};
   if(mode==="panel"){
     const url=location.href;
+    const controls=target.getAttribute("aria-controls");
+    if(controls&&!/\s/.test(controls)){
+      locator.controls=controls;locator.openWidth=controlledWidth(locator);
+    }
     // The trusted click continues normally; capture the collapsed state only
     // after the site's own asynchronous layout has finished.
     setTimeout(()=>{
       if(location.href===url)void browser.runtime.sendMessage({type:"learned",mode,locator:learnClosedPanel(locator),overview:null});
-    },650);
+    },1000);
   }else void browser.runtime.sendMessage({type:"learned",mode,locator,overview:identifyOverview()});
 },true);
 browser.runtime.onMessage.addListener(msg=>{
@@ -371,7 +422,8 @@ browser.runtime.onMessage.addListener(msg=>{
   if(msg.type==="inspectPanel")return Promise.resolve(cockpitMatches(msg.tournament)?panelState(msg.locator):{state:"unknown",verified:false});
   if(msg.type==="clickLearned"){
     const l=msg.locator;
-    if(msg.panel)return Promise.resolve(cockpitMatches(msg.tournament)?clickPanel(l):{clicked:false});const candidates=[...document.querySelectorAll(l.selector)];
+    if(msg.panel)return Promise.resolve(cockpitMatches(msg.tournament)?clickPanel(l):{clicked:false});
+    const candidates=[...document.querySelectorAll(l.selector)];
     if(candidates.length!==1)return Promise.resolve({clicked:false});
     const e=candidates[0];
     if(!visible(e)||sig(e)!==l.signature||e.matches(":disabled,[aria-disabled=true]"))return Promise.resolve({clicked:false});

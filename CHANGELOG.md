@@ -1,5 +1,10 @@
 # Versionsverlauf
 
+## 0.3.6 – 2026-12-27
+- Matchleiste nach Reload über mehrere Sekunden auf stabil geschlossen prüfen; höchstens zwei Korrekturen bei eindeutig offenem Zustand.
+- Spät erscheinenden oder verschobenen, eindeutig wiedererkannten Schalter berücksichtigen.
+- Falls beim Anlernen eine gekoppelte Panel-Breite verfügbar ist, tatsächlichen sichtbaren Bereich statt nur Schalterzustand prüfen.
+
 ## 0.3.5 – 2026-12-27
 - Matchleiste nach der Scrollautomatik erneut prüfen; bei eindeutig offenem Zustand einmal schließen und ohne zusätzliche Zoomänderung ausrichten.
 - Beim Anlernen den offenen und geschlossenen Zustand erfassen; fehlende oder nicht bestätigte Matchleiste im Status sichtbar machen.
