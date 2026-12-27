@@ -217,7 +217,7 @@ test("photo-observed green match header identifies whole running card, not black
     [75,150,120,"D14 1. Match","rgb(0, 0, 0)"],
     [280,150,120,"D14 2. Match","rgb(32, 99, 40)"],
     [280,150,280,"H14 1. Match","rgb(22, 105, 45)"],
-    [480,150,120,"MIX/D 1. Match","rgb(0, 122, 184)"],
+    [790,150,120,"MIX/D 1. Match","rgb(0, 122, 184)"],
     [350,150,440,"H00 1. Match","rgb(173, 86, 20)"]
   ]});
   const result=await f.send({type:"restoreScroll",mode:"time",dayResult:"confirmed"});
@@ -238,4 +238,38 @@ test("green card detection does not require the clock axis",async()=>{
   const f=fixture({labels:[],coloredCards:[[320,160,120,"H14 1. Match","rgb(20, 100, 40)"]]});
   const result=await f.send({type:"restoreScroll",mode:"time"});
   assert.equal(result.running,1);assert.equal(result.complete,true);
+});
+
+test("end cap shows the last blue/orange row without needlessly scrolling past it",async()=>{
+  const f=fixture({labels:[],coloredCards:[
+    [75,150,120,"D14 1. Match","rgb(0, 0, 0)"],
+    [280,150,120,"D14 2. Match","rgb(32, 99, 40)"],
+    [480,150,120,"MIX/D 1. Match","rgb(0, 122, 184)"],
+    [480,150,280,"H00 1. Match","rgb(173, 86, 20)"]
+  ]});
+  const result=await f.send({type:"restoreScroll",mode:"time",dayResult:"confirmed"});
+  assert.equal(result.running,1);assert.equal(result.complete,true);assert.equal(result.endLimited,true);
+  assert.equal(f.grid.scrollTop,113);
+  assert.ok(630-25-f.grid.scrollTop<=f.grid.clientHeight);
+  assert.ok(280-25-f.grid.scrollTop>=0);
+});
+test("final green row remains capped after last upcoming match begins",async()=>{
+  const f=fixture({labels:[],coloredCards:[[480,150,120,"MIX/D 1. Match","rgb(20, 100, 40)"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.running,1);assert.equal(result.complete,true);assert.equal(result.endLimited,true);
+  assert.equal(f.grid.scrollTop,113);
+});
+test("end cap never scrolls an earlier running card out of sight",async()=>{
+  const f=fixture({labels:[],coloredCards:[
+    [110,150,120,"D14 1. Match","rgb(20, 100, 40)"],
+    [870,150,120,"H14 2. Match","rgb(0, 122, 184)"]
+  ]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.complete,true);assert.equal(result.endLimited,false);assert.equal(f.grid.scrollTop,77);
+});
+test("blue and orange heading classification distinguishes upcoming statuses",()=>{
+  const f=fixture();
+  assert.equal(f.run('matchHeaderColor("rgb(0, 122, 184)")'),"scheduled");
+  assert.equal(f.run('matchHeaderColor("rgb(173, 86, 20)")'),"ready");
+  assert.equal(f.run('matchHeaderColor("rgb(0, 0, 0)")'),null);
 });

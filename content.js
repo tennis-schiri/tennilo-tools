@@ -145,12 +145,17 @@ function containingMatch(e,root){
 function matchHeading(raw){
   return /^[\p{L}\d][\p{L}\d/ ._-]{0,40}\s+\d+\.\s*Match$/iu.test(String(raw||"").trim().replace(/\s+/g," "));
 }
-function greenHeader(color){
+function matchHeaderColor(color){
   const m=String(color||"").match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
-  if(!m)return false;
+  if(!m)return null;
   const r=+m[1],g=+m[2],b=+m[3],a=m[4]===undefined?1:+m[4];
-  return a>=.5&&g>=35&&g-r>=15&&g-b>=12;
+  if(a<.5)return null;
+  if(g>=35&&g-r>=15&&g-b>=12)return "running";
+  if(b>=55&&b-r>=25&&b-g>=5)return "scheduled";
+  if(r>=95&&r-g>=15&&g-b>=15)return "ready";
+  return null;
 }
+function greenHeader(color){return matchHeaderColor(color)==="running";}
 function renderedText(e){return String(e.innerText||e.textContent||"").trim();}
 function cardFromHeading(header,root){
   const hr=header.getBoundingClientRect();
@@ -168,19 +173,27 @@ function cardFromHeading(header,root){
   }
   return null;
 }
-function greenMatchCards(elements){
-  const found=[];
+function coloredMatchCards(elements){
+  const found=[],uncertain=[];
   for(const e of elements){
     if(!visible(e)||e.closest("nav,aside,input,select,textarea,[role=navigation]")||
-      !matchHeading(renderedText(e))||!greenHeader(getComputedStyle(e).backgroundColor))continue;
+      !matchHeading(renderedText(e)))continue;
+    const status=matchHeaderColor(getComputedStyle(e).backgroundColor);
+    if(!status)continue;
     const root=verticalRoot(e),card=cardFromHeading(e,root);
-    if(card&&!found.some(x=>x.node===card))found.push({node:card,root,complete:true});
+    if(!card){
+      // A recognized header without a measurable card cannot establish the
+      // end of the schedule. Don't cap that scroll region prematurely.
+      uncertain.push({node:e,root});
+      continue;
+    }
+    if(!found.some(x=>x.node===card))found.push({node:card,root,complete:true,status});
   }
-  return found;
+  const uncertainRoots=new Set(uncertain.filter(x=>!found.some(c=>c.root===x.root&&c.node.contains?.(x.node))).map(x=>x.root));
+  return {cards:found,uncertainRoots};
 }
-function runningMatches(axis){
-  const elements=[...document.querySelectorAll("body *")];
-  const found=greenMatchCards(elements);
+function runningMatches(axis,elements,colored){
+  const found=colored.cards.filter(x=>x.status==="running");
   for(const e of elements){
     if(!visible(e)||e.closest("nav,header,aside,input,select,textarea,[role=navigation]")||!explicitRunning(e))continue;
     const root=verticalRoot(e);
@@ -264,12 +277,24 @@ function scrollport(root){
 function fitsBounds(b,v){
   return b.bottom-b.top<=v.height-v.inset-4&&b.right-b.left<=v.width-4;
 }
-function scrollActive(root,b,v){
+function endScrollLimit(root,v,colored,active=null){
+  if(colored.uncertainRoots.has(root))return null;
+  const cards=colored.cards.filter(item=>item.root===root);
+  if(!cards.length)return null;
+  // Until a blue/orange match starts, it is included in the end of the
+  // schedule. A final green match stays included even after the color change.
+  const bottom=Math.max(...cards.map(item=>rectBounds(item.node,root).bottom),active?.bottom??0);
+  return Math.max(0,bottom-v.height+8);
+}
+function limitedTarget(target,limit){
+  return limit===null?target:Math.min(target,limit);
+}
+function scrollActive(root,b,v,endLimit=null){
   // Earliest running card belongs near the top, even if its status marker
   // or scheduled time is several rows below/above the current clock time.
   let x=root.scrollLeft;
   if(b.left<x||b.right>x+v.width)x=Math.max(0,b.left-4);
-  root.scrollTo({left:x,top:Math.max(0,b.top-v.inset),behavior:"instant"});
+  root.scrollTo({left:x,top:limitedTarget(Math.max(0,b.top-v.inset),endLimit),behavior:"instant"});
   const y=root.scrollTop;
   return b.top>=y+Math.min(v.inset,b.top)-2&&b.bottom<=y+v.height+2&&
     b.left>=root.scrollLeft-2&&b.right<=root.scrollLeft+v.width+2;
@@ -289,7 +314,7 @@ function zoomContainer(root,items){
   // Never zoom the whole page: responsive layout may reopen the match panel.
   return null;
 }
-function alignRunning(root,items,axis,allowZoom=true){
+function alignRunning(root,items,axis,allowZoom=true,colored){
   raiseGrid(root);
   let viewport=scrollport(root),bounds=activeBounds(items,axis);
   let zoomed=false;
@@ -312,12 +337,15 @@ function alignRunning(root,items,axis,allowZoom=true){
       }
     }
   }
-  const allVisible=scrollActive(root,bounds,viewport);
-  return {ok:true,running:items.length,complete:items.every(x=>x.complete)&&allVisible,zoomed};
+  const limit=endScrollLimit(root,viewport,colored,bounds);
+  const endLimited=limit!==null&&Math.max(0,bounds.top-viewport.inset)>limit;
+  const allVisible=scrollActive(root,bounds,viewport,limit);
+  return {ok:true,running:items.length,complete:items.every(x=>x.complete)&&allVisible,zoomed,endLimited};
 }
 function scrollToCurrentTime(allowZoom=true){
   const axis=findTimeAxis();
-  const running=runningMatches(axis);
+  const elements=[...document.querySelectorAll("body *")],colored=coloredMatchCards(elements);
+  const running=runningMatches(axis,elements,colored);
   if(running.length){
     // Normally all courts share one schedule scroller. If several independent
     // scrollers are detected, align each; do not claim a verified common view.
@@ -327,15 +355,16 @@ function scrollToCurrentTime(allowZoom=true){
       groups.get(item.root).push(item);
     }
     const results=[];
-    for(const [root,items] of groups)results.push(alignRunning(root,items,axis,allowZoom&&groups.size===1));
+    for(const [root,items] of groups)results.push(alignRunning(root,items,axis,allowZoom&&groups.size===1,colored));
     return {ok:true,running:running.length,complete:groups.size===1&&results.every(r=>r.complete),
-      zoomed:results.some(r=>r.zoomed)};
+      zoomed:results.some(r=>r.zoomed),endLimited:results.some(r=>r.endLimited)};
   }
   if(!axis)return null;
-  const target=timeTarget(axis.labels,berlinMinute());
-  axis.root.scrollTo({left:axis.root.scrollLeft,top:Math.max(0,target-80),behavior:"instant"});
+  const target=Math.max(0,timeTarget(axis.labels,berlinMinute())-80);
   raiseGrid(axis.root);
-  return {ok:true,running:0};
+  const limit=endScrollLimit(axis.root,scrollport(axis.root),colored);
+  axis.root.scrollTo({left:axis.root.scrollLeft,top:limitedTarget(target,limit),behavior:"instant"});
+  return {ok:true,running:0,endLimited:limit!==null&&target>limit};
 }
 function restoreScroll(msg){
   if(!cockpitMatches(msg.tournament))return {ok:false};

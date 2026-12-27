@@ -1,5 +1,9 @@
 # Versionsverlauf
 
+## 0.3.9 – 2026-12-27
+- Scrollbegrenzung am Ende der tatsächlich erkannten Matchkarten: letzte geplante (blau), spielbereite (orange) und laufende (grün) Karten vollständig anzeigen, danach nicht weiter in leeren Raum scrollen.
+- Vorrang für laufende Matches; Status meldet erreichte Begrenzung.
+
 ## 0.3.8 – 2026-12-27
 - Laufende Matches anhand der im Live-Cockpit beobachteten grünen Kopfzeilen vollständiger Matchkarten erkennen; keine bloße Farbheuristik für beliebige Elemente.
 - Frühere beendete Spielreihen durch Ausrichten der gesamten laufenden Karten nach oben herausscrollen; keinen pauschalen zusätzlichen oberen Abstand bei der Dokumentansicht.

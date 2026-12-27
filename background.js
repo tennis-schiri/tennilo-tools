@@ -312,6 +312,7 @@ async function refresh(id){
         if(!scrollResult.complete)s.status+=" · vollständige Sichtbarkeit nicht bestätigt";
         else if(scrollResult.zoomed)s.status+=" · automatisch eingepasst";
       }else if(dayResult!=="unavailable")s.status+=" · Keine laufenden Matches erkannt";
+      if(scrollResult?.endLimited)s.status+=" · Spielplanende erreicht";
     }
     s.busy=false;s.retries=0;s.recovering=false;s.retryAt=null;s.failedUrl=null;s.error=null;networkErrors.delete(id);schedule(id,s);
   }catch(e){
