@@ -5,7 +5,7 @@ const vm=require("node:vm");
 const cockpit="https://tende-apps.liga.nu/turnier/cockpit/12345";
 const content=fs.readFileSync("content.js","utf8");
 const plain=x=>JSON.parse(JSON.stringify(x));
-function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700]],running=[],cards=[],nested=true,canvas=false}={}){
+function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700]],running=[],cards=[],coloredCards=[],nested=true,canvas=false}={}){
   const boxes=[];
   const root=element("HTML",0,0,null,{scrollHeight:2000,clientHeight:600});
   const body=element("BODY",0,0,root);
@@ -18,6 +18,11 @@ function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700
   for(const [top,height,left,status] of cards){
     const card=element("DIV",left,top,parent,{height,width:130,attrs:{"data-match-id":String(top)+"-"+left,"data-status":status}});
     boxes.push(card,element("SPAN",left+10,top+height-20,card,{textContent:status==="IN_PROGRESS"?"läuft":""}));
+  }
+  for(const [top,height,left,heading,color] of coloredCards){
+    const card=element("DIV",left,top,parent,{height,width:130,textContent:heading+"\nTest A\nTest B\n11:13 75'"});
+    const header=element("DIV",left,top,card,{height:24,width:130,textContent:heading,bg:color});
+    boxes.push(card,header,element("SPAN",left+10,top+height-20,card,{textContent:"11:13 75'"}));
   }
   function element(tag,left,top,parent,extra={}){
     const e={tagName:tag,parentElement:parent,children:[],textContent:"",id:"",
@@ -33,7 +38,7 @@ function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700
   // UTC 09:30 is 10:30 in Berlin, December.
   class Clock extends Date{constructor(...a){super(...(a.length?a:["2026-12-27T09:30:00Z"]));}}
   const c=vm.createContext({document,location:new URL(cockpit),window:{innerHeight:600,innerWidth:1000},Date:Clock,Intl,
-    CSS:{escape:s=>s},getComputedStyle:e=>({visibility:"visible",overflowY:e.overflowY||"visible",overflowX:e.overflowX||"visible"}),
+    CSS:{escape:s=>s},getComputedStyle:e=>({visibility:"visible",backgroundColor:e.bg||"rgba(0, 0, 0, 0)",overflowY:e.overflowY||"visible",overflowX:e.overflowX||"visible"}),
     browser:{runtime:{onMessage:{addListener:fn=>listener=fn}}}});
   vm.runInContext(content,c);
   return {root,grid,parent,send:msg=>listener({tournament:"12345",...msg}),run:code=>vm.runInContext(code,c)};
@@ -205,4 +210,32 @@ test("Firefox schedules long intervals in milliseconds",()=>{
   vm.runInContext(fs.readFileSync("background.js","utf8"),c);
   for(const seconds of [300,900,1800])vm.runInContext('schedule(1,{active:true,seconds:'+seconds+'})',c);
   assert.deepEqual(delays,[300000,900000,1800000]);
+});
+
+test("photo-observed green match header identifies whole running card, not black/blue/orange cards",async()=>{
+  const f=fixture({labels:[],coloredCards:[
+    [75,150,120,"D14 1. Match","rgb(0, 0, 0)"],
+    [280,150,120,"D14 2. Match","rgb(32, 99, 40)"],
+    [280,150,280,"H14 1. Match","rgb(22, 105, 45)"],
+    [480,150,120,"MIX/D 1. Match","rgb(0, 122, 184)"],
+    [350,150,440,"H00 1. Match","rgb(173, 86, 20)"]
+  ]});
+  const result=await f.send({type:"restoreScroll",mode:"time",dayResult:"confirmed"});
+  assert.equal(result.running,2);assert.equal(result.complete,true);
+  assert.equal(f.grid.scrollTop,247);
+  assert.ok(75+150-25-f.grid.scrollTop<0,"completed row moves above viewport");
+});
+test("match colors are only matched in a complete titled card",()=>{
+  const f=fixture();
+  assert.equal(f.run('matchHeading("MIX/D 1. Match")'),true);
+  assert.equal(f.run('matchHeading("Platz 2")'),false);
+  assert.equal(f.run('greenHeader("rgba(0, 128, 0, 0)")'),false);
+  assert.equal(f.run('greenHeader("rgb(0, 120, 180)")'),false);
+  assert.equal(f.run('greenHeader("rgb(35, 100, 45)")'),true);
+  assert.equal(f.run('greenHeader("rgb(176, 88, 30)")'),false);
+});
+test("green card detection does not require the clock axis",async()=>{
+  const f=fixture({labels:[],coloredCards:[[320,160,120,"H14 1. Match","rgb(20, 100, 40)"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.running,1);assert.equal(result.complete,true);
 });

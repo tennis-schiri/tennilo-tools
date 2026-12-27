@@ -1,5 +1,10 @@
 # Versionsverlauf
 
+## 0.3.8 – 2026-12-27
+- Laufende Matches anhand der im Live-Cockpit beobachteten grünen Kopfzeilen vollständiger Matchkarten erkennen; keine bloße Farbheuristik für beliebige Elemente.
+- Frühere beendete Spielreihen durch Ausrichten der gesamten laufenden Karten nach oben herausscrollen; keinen pauschalen zusätzlichen oberen Abstand bei der Dokumentansicht.
+- Status nennt nun auch ausdrücklich, wenn keine laufenden Matches erkannt wurden.
+
 ## 0.3.7 – 2026-12-27
 - Eine vorübergehend nicht erkannte Matchleiste oder fehlgeschlagene Datumserkennung stoppt den AutoRefresh nicht mehr, solange das richtige Cockpit bestätigt ist.
 - Status nennt ausdrücklich, ob die Automatik weiterläuft und ob der nächste Reload die Matchleiste erneut versucht.

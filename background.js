@@ -306,10 +306,12 @@ async function refresh(id){
     else if(panelLookupFailed)s.status+=" · Matchleiste nicht eindeutig erkannt – AutoRefresh läuft weiter";
     else s.status+=" · Matchleiste nicht bestätigt – ggf. neu anlernen";
     if(scrollMode(s.scrollMode)==="time"&&scrollResult?.fallback)s.status+=scrollResult.ok?" · Uhrzeit nicht erkannt, Position als Ersatz":" · Uhrzeit und vorherige Position nicht verfügbar";
-    if(scrollMode(s.scrollMode)==="time"&&scrollResult?.running){
-      s.status+=" · "+scrollResult.running+" laufende Matches erkannt";
-      if(!scrollResult.complete)s.status+=" · vollständige Sichtbarkeit nicht bestätigt";
-      else if(scrollResult.zoomed)s.status+=" · automatisch eingepasst";
+    if(scrollMode(s.scrollMode)==="time"){
+      if(scrollResult?.running){
+        s.status+=" · "+scrollResult.running+" laufende Matches erkannt";
+        if(!scrollResult.complete)s.status+=" · vollständige Sichtbarkeit nicht bestätigt";
+        else if(scrollResult.zoomed)s.status+=" · automatisch eingepasst";
+      }else if(dayResult!=="unavailable")s.status+=" · Keine laufenden Matches erkannt";
     }
     s.busy=false;s.retries=0;s.recovering=false;s.retryAt=null;s.failedUrl=null;s.error=null;networkErrors.delete(id);schedule(id,s);
   }catch(e){

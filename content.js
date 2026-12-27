@@ -139,9 +139,49 @@ function containingMatch(e,root){
   }
   return null;
 }
-function runningMatches(axis){
+// The actual cockpit renders a dark-green heading on a running match,
+/* and black/blue headings on finished/scheduled matches. Only interpret
+   the color when the element is the title inside a complete match card. */
+function matchHeading(raw){
+  return /^[\p{L}\d][\p{L}\d/ ._-]{0,40}\s+\d+\.\s*Match$/iu.test(String(raw||"").trim().replace(/\s+/g," "));
+}
+function greenHeader(color){
+  const m=String(color||"").match(/^rgba?\(\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)\s*[, ]\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+  if(!m)return false;
+  const r=+m[1],g=+m[2],b=+m[3],a=m[4]===undefined?1:+m[4];
+  return a>=.5&&g>=35&&g-r>=15&&g-b>=12;
+}
+function renderedText(e){return String(e.innerText||e.textContent||"").trim();}
+function cardFromHeading(header,root){
+  const hr=header.getBoundingClientRect();
+  for(let p=header.parentElement;p&&p!==root&&p!==document.body;p=p.parentElement){
+    if(!visible(p))continue;
+    const r=p.getBoundingClientRect(),text=renderedText(p);
+    // Don't mistake an entire court column or the full schedule for one card.
+    const headings=text.match(/\d+\.\s*Match\b/giu)||[];
+    if(headings.length>1)break;
+    const clock=/(?:[01]?\d|2[0-3]):[0-5]\d/.test(text);
+    const duration=/\d{1,3}\s*(?:['’′]|min(?:ute[n]?)?\b)/i.test(text);
+    const fullSize=r.height>=hr.height+30&&r.width>=hr.width-4&&r.width<=Math.max(hr.width*1.35,hr.width+24)&&
+      r.top<=hr.top+2&&hr.top-r.top<=24;
+    if(headings.length===1&&clock&&duration&&fullSize)return p;
+  }
+  return null;
+}
+function greenMatchCards(elements){
   const found=[];
-  for(const e of document.querySelectorAll("body *")){
+  for(const e of elements){
+    if(!visible(e)||e.closest("nav,aside,input,select,textarea,[role=navigation]")||
+      !matchHeading(renderedText(e))||!greenHeader(getComputedStyle(e).backgroundColor))continue;
+    const root=verticalRoot(e),card=cardFromHeading(e,root);
+    if(card&&!found.some(x=>x.node===card))found.push({node:card,root,complete:true});
+  }
+  return found;
+}
+function runningMatches(axis){
+  const elements=[...document.querySelectorAll("body *")];
+  const found=greenMatchCards(elements);
+  for(const e of elements){
     if(!visible(e)||e.closest("nav,header,aside,input,select,textarea,[role=navigation]")||!explicitRunning(e))continue;
     const root=verticalRoot(e);
     if(axis&&root!==axis.root)continue;
@@ -150,8 +190,9 @@ function runningMatches(axis){
     if(!card&&!axis)continue;
     const node=card||e;
     if(axis&&!card&&(relativeY(node,root)<axis.labels[0].y-24||node.getBoundingClientRect().left<axis.x-12))continue;
-    // A card can have several status markers; count and measure it only once.
-    if(!found.some(x=>x.node===node))found.push({node,root,complete:!!card});
+    // The geometry-verified whole card takes priority over nested status
+    // markers and generic ancestors. Count the same match only once.
+    if(!found.some(x=>x.node===node||x.node.contains?.(node)||node.contains?.(x.node)))found.push({node,root,complete:!!card});
   }
   return found;
 }
@@ -208,7 +249,7 @@ function scrollport(root){
   // being partly outside it. Reserve room for sticky schedule/header rows.
   const height=Math.min(root.clientHeight,((window.innerHeight||root.clientHeight)-Math.max(0,rr.top))/scale);
   const width=Math.min(root.clientWidth,((window.innerWidth||root.clientWidth)-Math.max(0,rr.left))/scale);
-  let inset=page?80:Math.max(8,-rr.top/scale+8);
+  let inset=page?8:Math.max(8,-rr.top/scale+8);
   for(const el of document.querySelectorAll("body *")){
     if(!visible(el))continue;
     const style=getComputedStyle(el);
