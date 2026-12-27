@@ -222,6 +222,11 @@ async function refresh(id){
     s.last=new Date().toISOString();s.dayResult=dayResult;
     s.status=dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar";
     if(scrollMode(s.scrollMode)==="time"&&scrollResult?.fallback)s.status+=scrollResult.ok?" · Uhrzeit nicht erkannt, Position als Ersatz":" · Uhrzeit und vorherige Position nicht verfügbar";
+    if(scrollMode(s.scrollMode)==="time"&&scrollResult?.running){
+      s.status+=" · "+scrollResult.running+" laufende Matches erkannt";
+      if(!scrollResult.complete)s.status+=" · vollständige Sichtbarkeit nicht bestätigt";
+      else if(scrollResult.zoomed)s.status+=" · automatisch eingepasst";
+    }
     s.busy=false;s.retries=0;s.recovering=false;s.retryAt=null;s.failedUrl=null;s.error=null;networkErrors.delete(id);schedule(id,s);
   }catch(e){
     if(s.token!==token||!s.active)return;

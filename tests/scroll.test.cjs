@@ -5,20 +5,26 @@ const vm=require("node:vm");
 const cockpit="https://tende-apps.liga.nu/turnier/cockpit/12345";
 const content=fs.readFileSync("content.js","utf8");
 const plain=x=>JSON.parse(JSON.stringify(x));
-function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700]],running=[],nested=true}={}){
+function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700]],running=[],cards=[],nested=true,canvas=false}={}){
   const boxes=[];
   const root=element("HTML",0,0,null,{scrollHeight:2000,clientHeight:600});
   const body=element("BODY",0,0,root);
   const grid=element("DIV",0,25,body,{id:"grid",scrollHeight:1600,clientHeight:500,overflowY:"auto",scrollWidth:900,clientWidth:600,overflowX:"auto"});
   if(nested)boxes.push(grid);
-  const parent=nested?grid:body;
+  const parent=canvas?element("DIV",0,25,grid,{style:{zoom:""}}):nested?grid:body;
+  if(canvas)boxes.push(parent);
   for(const [text,y] of labels)boxes.push(element("SPAN",12,y,parent,{textContent:text}));
   for(const y of running)boxes.push(element("SPAN",150,y,parent,{textContent:"läuft"}));
+  for(const [top,height,left,status] of cards){
+    const card=element("DIV",left,top,parent,{height,width:130,attrs:{"data-match-id":String(top)+"-"+left,"data-status":status}});
+    boxes.push(card,element("SPAN",left+10,top+height-20,card,{textContent:status==="IN_PROGRESS"?"läuft":""}));
+  }
   function element(tag,left,top,parent,extra={}){
     const e={tagName:tag,parentElement:parent,children:[],textContent:"",id:"",
-      scrollHeight:20,clientHeight:20,scrollWidth:100,clientWidth:100,scrollTop:0,scrollLeft:0,clientTop:0,
-      getBoundingClientRect(){const shift=this.parentElement?(this.parentElement.scrollTop+(this.parentElement===grid?0:root.scrollTop)):0;return {top:top-shift,left,width:100,height:20};},
-      getAttribute(){return null;},closest(){return null;},scrollTo({left,top}){this.scrollLeft=left;this.scrollTop=top;},...extra};
+      scrollHeight:20,clientHeight:20,scrollWidth:100,clientWidth:100,scrollTop:0,scrollLeft:0,clientTop:0,attrs:{},width:100,height:20,
+      baseTop:top,baseLeft:left,
+      getBoundingClientRect(){let shift=0,x=0,y=top,l=left,size=1;for(let p=this.parentElement;p;p=p.parentElement){shift+=p.scrollTop;x+=p.scrollLeft;if(p.style?.zoom){const scale=Number(p.style.zoom);y=p.baseTop+(y-p.baseTop)*scale;l=p.baseLeft+(l-p.baseLeft)*scale;size*=scale;}}return {top:y-shift,left:l-x,width:this.width*size,height:this.height*size};},
+      getAttribute(name){return this.attrs[name]||null;},contains(e){for(let p=e;p;p=p.parentElement)if(p===this)return true;return false;},closest(){return null;},scrollTo({left,top}){this.scrollLeft=left;this.scrollTop=top;},...extra};
     parent?.children.push(e);return e;
   }
   let listener;
@@ -26,11 +32,11 @@ function fixture({labels=[["09:00",100],["10:00",300],["11:00",500],["12:00",700
     querySelectorAll:s=>s==="#grid"?[grid]:boxes,querySelector:s=>s==="#grid"?grid:null};
   // UTC 09:30 is 10:30 in Berlin, December.
   class Clock extends Date{constructor(...a){super(...(a.length?a:["2026-12-27T09:30:00Z"]));}}
-  const c=vm.createContext({document,location:new URL(cockpit),window:{innerHeight:600},Date:Clock,Intl,
+  const c=vm.createContext({document,location:new URL(cockpit),window:{innerHeight:600,innerWidth:1000},Date:Clock,Intl,
     CSS:{escape:s=>s},getComputedStyle:e=>({visibility:"visible",overflowY:e.overflowY||"visible",overflowX:e.overflowX||"visible"}),
     browser:{runtime:{onMessage:{addListener:fn=>listener=fn}}}});
   vm.runInContext(content,c);
-  return {root,grid,send:msg=>listener({tournament:"12345",...msg}),run:code=>vm.runInContext(code,c)};
+  return {root,grid,parent,send:msg=>listener({tournament:"12345",...msg}),run:code=>vm.runInContext(code,c)};
 }
 test("strict clock labels and Berlin winter/summer time",()=>{
   const f=fixture();
@@ -60,7 +66,7 @@ test("clock mode selects preceding time row in nested grid",async()=>{
 test("clock mode prioritizes older explicitly running match",async()=>{
   const f=fixture({running:[160]});
   await f.send({type:"restoreScroll",mode:"time",dayResult:"confirmed"});
-  assert.equal(f.grid.scrollTop,0);
+  assert.equal(f.grid.scrollTop,67);
 });
 test("time selection before first or after last slot",()=>{
   const f=fixture();
@@ -139,4 +145,46 @@ test("date control at document top is still recognized after native scroll resto
   vm.runInContext(fs.readFileSync("day.js","utf8"),c);
   assert.equal(vm.runInContext("topControl({getBoundingClientRect:()=>({top:-350})})",c),true);
   assert.equal(vm.runInContext("topControl({getBoundingClientRect:()=>({top:350})})",c),false);
+});
+
+test("entire running cards take priority over time and status-marker position",async()=>{
+  const f=fixture({cards:[[110,180,120,"IN_PROGRESS"],[330,120,280,"IN_PROGRESS"],[500,90,120,"FINISHED"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time",dayResult:"confirmed"});
+  assert.equal(result.running,2);assert.equal(result.complete,true);
+  assert.equal(f.grid.scrollTop,77);
+  assert.ok(450-25-f.grid.scrollTop<=f.grid.clientHeight);
+});
+test("a running match later than scheduled current time is still at the top",async()=>{
+  const f=fixture({cards:[[630,120,120,"IN_PROGRESS"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.complete,true);assert.equal(f.grid.scrollTop,597);
+});
+test("running cards found even without a readable time axis",async()=>{
+  const f=fixture({labels:[],cards:[[430,140,120,"IN_PROGRESS"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.running,1);assert.equal(result.complete,true);assert.equal(f.grid.scrollTop,397);
+});
+test("unidentified entire card is never reported as fully visible",async()=>{
+  const f=fixture({running:[160]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.running,1);assert.equal(result.complete,false);
+});
+test("too-large span is explicitly unconfirmed if fitting is unavailable",async()=>{
+  const f=fixture({cards:[[110,150,120,"IN_PROGRESS"],[800,120,280,"IN_PROGRESS"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.running,2);assert.equal(result.complete,false);assert.equal(f.grid.scrollTop,77);
+});
+
+test("local schedule zoom fits the entire active span and resets with top mode",async()=>{
+  const f=fixture({canvas:true,cards:[[110,150,120,"IN_PROGRESS"],[640,120,280,"IN_PROGRESS"]]});
+  const result=await f.send({type:"restoreScroll",mode:"time"});
+  assert.equal(result.running,2);assert.equal(result.complete,true);assert.equal(result.zoomed,true);
+  assert.ok(Number(f.parent.style.zoom)>=.6&&Number(f.parent.style.zoom)<1);
+  await f.send({type:"restoreScroll",mode:"top"});
+  assert.equal(f.parent.style.zoom,"");assert.equal(f.grid.scrollTop,0);
+});
+test("status class supports explicit running state but not generic active or color",()=>{
+  const f=fixture();
+  assert.equal(f.run('explicitRunning({children:[],textContent:"",getAttribute:n=>n==="class"?"match-card matchStatusRunning":null})'),true);
+  assert.equal(f.run('explicitRunning({children:[],textContent:"",getAttribute:n=>n==="class"?"match-card active green":null})'),false);
 });

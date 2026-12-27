@@ -110,26 +110,54 @@ function findTimeAxis(){
   return a||null;
 }
 function runningLabel(raw){
-  return /^(?:status\s*:\s*)?(?:(?:match|spiel)\s+)?(?:läuft|laufend|im spiel|in arbeit|in progress|playing|wird gespielt|gestartet)(?:\s*[:–-].*)?$/i.test(String(raw||"").trim());
+  return /^(?:status\s*:\s*)?(?:(?:match|spiel)\s+)?(?:läuft|laufend|im spiel|in arbeit|in progress|playing|wird gespielt|gestartet|running|started)(?:\s*[:–-].*)?$/i.test(String(raw||"").trim());
 }
-function runningPositions(axis){
-  const limit=axis.labels[axis.labels.length-1].y+axis.root.clientHeight;
-  const candidates=[];
-  for(const e of document.querySelectorAll("body *")){
-    if(!visible(e)||e.closest("button,input,select,textarea,nav,header")||verticalRoot(e)!==axis.root)continue;
-    if(!runningLabel(e.getAttribute("aria-label"))&&!runningLabel(e.getAttribute("title"))&&
-      (e.children.length||!runningLabel(e.textContent)))continue;
-    // Ignore legends outside the schedule and unrelated sidebars.
-    const y=relativeY(e,axis.root);
-    if(y>=axis.labels[0].y-24&&y<=limit&&e.getBoundingClientRect().left>=axis.x-12)candidates.push(y);
+function tokenName(value){
+  return String(value||"").replace(/([a-z0-9])([A-Z])/g,"$1-$2").toLowerCase().replace(/_/g,"-");
+}
+function matchCard(e){
+  if(e.getAttribute("data-match-id")||e.getAttribute("data-event-id")||e.getAttribute("data-game-id"))return true;
+  if(["TR","ARTICLE"].includes(e.tagName)||["row","listitem","article"].includes(e.getAttribute("role")))return true;
+  return tokenName(e.getAttribute("class")).split(/\s+/).some(t=>
+    /^(?:(?:[\w-]+-)?(?:match|spiel|appointment|event)(?:-(?:card|item|tile|box|entry|block|row))?|fc-event|mat-card|mat-mdc-card)$/.test(t)&&
+    !/(?:status|time|list|grid|header|legend|panel|button|label|icon|score|player|wrapper|container)/.test(t));
+}
+function explicitRunning(e){
+  if(runningLabel(e.getAttribute("aria-label"))||runningLabel(e.getAttribute("title"))||
+    (!e.children.length&&runningLabel(e.textContent)))return true;
+  for(const name of ["data-status","data-state","data-match-status","data-match-state","data-event-status"]){
+    if(runningLabel(tokenName(e.getAttribute(name)).replace(/-/g," ")))return true;
   }
-  return candidates;
+  // Match-specific status classes are useful even when status is color-only.
+  // Never infer that a game is underway merely from a color or "active".
+  return tokenName(e.getAttribute("class")).split(/\s+/).some(t=>
+    /^(?:(?:[\w-]+-)?(?:match|spiel|event|status|state)-)?(?:running|playing|in-progress|started)$/.test(t));
+}
+function containingMatch(e,root){
+  for(let p=e;p&&p!==root&&p!==document.body;p=p.parentElement){
+    if(visible(p)&&matchCard(p))return p;
+  }
+  return null;
+}
+function runningMatches(axis){
+  const found=[];
+  for(const e of document.querySelectorAll("body *")){
+    if(!visible(e)||e.closest("nav,header,aside,input,select,textarea,[role=navigation]")||!explicitRunning(e))continue;
+    const root=verticalRoot(e);
+    if(axis&&root!==axis.root)continue;
+    const card=containingMatch(e,root);
+    // Without an identified time axis, require an actual match container.
+    if(!card&&!axis)continue;
+    const node=card||e;
+    if(axis&&!card&&(relativeY(node,root)<axis.labels[0].y-24||node.getBoundingClientRect().left<axis.x-12))continue;
+    // A card can have several status markers; count and measure it only once.
+    if(!found.some(x=>x.node===node))found.push({node,root,complete:!!card});
+  }
+  return found;
 }
 function timeTarget(labels,now,running=[]){
   let current=labels[0];
   for(const label of labels){if(label.minute<=now)current=label;else break;}
-  // Prefer the start of the row containing an explicitly running match,
-  // even when it began before the current time slot.
   const older=running.filter(y=>y<current.y);
   if(!older.length)return current.y;
   const earliest=Math.min(...older);
@@ -137,23 +165,144 @@ function timeTarget(labels,now,running=[]){
   for(const label of labels){if(label.y<=earliest)row=label;else break;}
   return row.y;
 }
+function rootScale(root){
+  if(root===scrollRoot()||!root.offsetHeight)return 1;
+  return root.getBoundingClientRect().height/root.offsetHeight||1;
+}
+function rectBounds(node,root){
+  const r=node.getBoundingClientRect(),scale=rootScale(root);
+  const isPage=root===scrollRoot(),rr=isPage?{top:0,left:0}:root.getBoundingClientRect();
+  const top=(r.top-rr.top)/scale+root.scrollTop-(root.clientTop||0)*(isPage?0:1);
+  const left=(r.left-rr.left)/scale+root.scrollLeft-(root.clientLeft||0)*(isPage?0:1);
+  return {top,bottom:top+r.height/scale,left,right:left+r.width/scale};
+}
+function activeBounds(items,axis){
+  const rects=items.map(({node,root,complete})=>{
+    const r=rectBounds(node,root);
+    if(!complete&&axis){
+      // Unknown markup: keep the complete containing time interval visible,
+      // not just the little status label, and report unverified card bounds.
+      const prev=axis.labels.filter(l=>l.y<=r.top).at(-1);
+      const next=axis.labels.find(l=>l.y>r.top);
+      if(prev)r.top=prev.y;
+      if(next)r.bottom=Math.max(r.bottom,next.y);
+    }
+    return r;
+  });
+  return {top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom)),
+    left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right))};
+}
+function raiseGrid(root){
+  if(root===scrollRoot())return;
+  const r=root.getBoundingClientRect(),height=window.innerHeight;
+  // Bring a partly clipped grid into view before measuring its scrollport.
+  if(r.top<0||r.top+Math.min(r.height,height-80)>height){
+    const page=scrollRoot();
+    page.scrollTo({left:page.scrollLeft,top:Math.max(0,page.scrollTop+r.top-80),behavior:"instant"});
+  }
+}
+function scrollport(root){
+  const page=root===scrollRoot(),scale=rootScale(root);
+  const rr=page?{top:0,left:0}:root.getBoundingClientRect();
+  // Prefer the browser's real viewport; also account for an inner scroller
+  // being partly outside it. Reserve room for sticky schedule/header rows.
+  const height=Math.min(root.clientHeight,((window.innerHeight||root.clientHeight)-Math.max(0,rr.top))/scale);
+  const width=Math.min(root.clientWidth,((window.innerWidth||root.clientWidth)-Math.max(0,rr.left))/scale);
+  let inset=page?80:Math.max(8,-rr.top/scale+8);
+  for(const el of document.querySelectorAll("body *")){
+    if(!visible(el))continue;
+    const style=getComputedStyle(el);
+    if(!["sticky","fixed"].includes(style.position))continue;
+    const r=el.getBoundingClientRect();
+    if(r.top<=Math.max(0,rr.top)+8&&r.top+r.height>Math.max(0,rr.top)&&r.width>=width*scale/2){
+      inset=Math.max(inset,(r.top+r.height-rr.top)/scale+8);
+    }
+  }
+  return {height:Math.max(1,height),width:Math.max(1,width),inset};
+}
+function fitsBounds(b,v){
+  return b.bottom-b.top<=v.height-v.inset-4&&b.right-b.left<=v.width-4;
+}
+function scrollActive(root,b,v){
+  // Earliest running card belongs near the top, even if its status marker
+  // or scheduled time is several rows below/above the current clock time.
+  let x=root.scrollLeft;
+  if(b.left<x||b.right>x+v.width)x=Math.max(0,b.left-4);
+  root.scrollTo({left:x,top:Math.max(0,b.top-v.inset),behavior:"instant"});
+  const y=root.scrollTop;
+  return b.top>=y+Math.min(v.inset,b.top)-2&&b.bottom<=y+v.height+2&&
+    b.left>=root.scrollLeft-2&&b.right<=root.scrollLeft+v.width+2;
+}
+let displayZoom=null;
+function resetDisplayZoom(){
+  if(displayZoom){displayZoom.node.style.zoom=displayZoom.previous;displayZoom=null;}
+}
+function zoomContainer(root,items){
+  // Prefer the whole inner schedule canvas, so the scale and the cards
+  // shrink together without changing the outer scrollport or browser zoom.
+  if(root!==scrollRoot()){
+    let p=items[0].node;
+    while(p.parentElement&&p.parentElement!==root)p=p.parentElement;
+    if(p!==root&&p.style&&items.every(x=>p===x.node||p.contains(x.node))&&!items.some(x=>x.node===p))return p;
+  }
+  return document.body?.style?document.body:null;
+}
+function alignRunning(root,items,axis,allowZoom=true){
+  raiseGrid(root);
+  let viewport=scrollport(root),bounds=activeBounds(items,axis);
+  let zoomed=false;
+  if(allowZoom&&!fitsBounds(bounds,viewport)&&items.every(x=>x.complete)){
+    const node=zoomContainer(root,items);
+    if(node){
+      const previous=node.style.zoom;
+      const base=Number.parseFloat(getComputedStyle(node).zoom)||1;
+      const ratio=Math.min(1,(viewport.height-viewport.inset-8)/Math.max(1,bounds.bottom-bounds.top),
+        (viewport.width-8)/Math.max(1,bounds.right-bounds.left));
+      // Leave text reasonably readable; never accumulate zoom across reloads.
+      const factor=Math.max(.6,Math.min(.95,ratio*.95));
+      node.style.zoom=String(base*factor);
+      const afterViewport=scrollport(root),afterBounds=activeBounds(items,axis);
+      if(fitsBounds(afterBounds,afterViewport)){
+        displayZoom={node,previous};viewport=afterViewport;bounds=afterBounds;zoomed=true;
+      }else{
+        node.style.zoom=previous;
+        viewport=scrollport(root);bounds=activeBounds(items,axis);
+      }
+    }
+  }
+  const allVisible=scrollActive(root,bounds,viewport);
+  return {ok:true,running:items.length,complete:items.every(x=>x.complete)&&allVisible,zoomed};
+}
 function scrollToCurrentTime(){
   const axis=findTimeAxis();
-  if(!axis)return false;
-  const target=timeTarget(axis.labels,berlinMinute(),runningPositions(axis));
-  // Leave some space above the time label for fixed headers.
-  axis.root.scrollTo({left:axis.root.scrollLeft,top:Math.max(0,target-80),behavior:"instant"});
-  // A nested grid may itself be below the top of the document.
-  if(axis.root!==scrollRoot()){
-    const r=axis.root.getBoundingClientRect();
-    if(r.top<0||r.top>=window.innerHeight)scrollRoot().scrollTo({left:scrollRoot().scrollLeft,top:Math.max(0,scrollRoot().scrollTop+r.top-16),behavior:"instant"});
+  const running=runningMatches(axis);
+  if(running.length){
+    // Normally all courts share one schedule scroller. If several independent
+    // scrollers are detected, align each; do not claim a verified common view.
+    const groups=new Map();
+    for(const item of running){
+      if(!groups.has(item.root))groups.set(item.root,[]);
+      groups.get(item.root).push(item);
+    }
+    const results=[];
+    for(const [root,items] of groups)results.push(alignRunning(root,items,axis,groups.size===1));
+    return {ok:true,running:running.length,complete:groups.size===1&&results.every(r=>r.complete),
+      zoomed:results.some(r=>r.zoomed)};
   }
-  return true;
+  if(!axis)return null;
+  const target=timeTarget(axis.labels,berlinMinute());
+  axis.root.scrollTo({left:axis.root.scrollLeft,top:Math.max(0,target-80),behavior:"instant"});
+  raiseGrid(axis.root);
+  return {ok:true,running:0};
 }
 function restoreScroll(msg){
   if(!cockpitMatches(msg.tournament))return {ok:false};
+  resetDisplayZoom();
   if(msg.mode==="top"){scrollToTop();return {ok:true};}
-  if(msg.mode==="time"&&msg.dayResult!=="unavailable"&&scrollToCurrentTime())return {ok:true};
+  if(msg.mode==="time"&&msg.dayResult!=="unavailable"){
+    const result=scrollToCurrentTime();
+    if(result)return result;
+  }
   const restored=restorePosition(msg.snapshot);
   return {ok:restored,fallback:msg.mode==="time"};
 }

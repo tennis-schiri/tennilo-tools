@@ -1,4 +1,4 @@
-# TENNILO Tools — 0.3.2
+# TENNILO Tools — 0.3.3
 
 Interner Prototyp für die Turnierleitung. Offiziell unterstützte Testbrowser: Firefox, Chrome und Edge. Gemeinsame Version aus manifest.json. Öffentliches Quellrepository, keine Produktveröffentlichung, keine offizielle Verbindung zu nu oder anderen Plattformen.
 
@@ -13,7 +13,7 @@ Chrome und Edge: [Chromium-Installation](chromium/README.md) und [Store-Einreich
 1. Regulär anmelden, Turnierübersicht öffnen.
 2. Im Add-on **Cockpit-Schalter anlernen** wählen. Innerhalb von 30 Sekunden den tatsächlichen Cockpit-Schalter oben rechts einmal anklicken.
 3. Im Cockpit bei offener rechter Matchleiste **Matchleiste anlernen** wählen und den echten Einklapp-Schalter einmal anklicken.
-4. Unter **Nach Aktualisierung** den gewünschten Scrollmodus wählen (bei gestoppter Automatik): **Aktuelle Uhrzeit** (Standard) orientiert sich an der Berliner Uhrzeit und bevorzugt eindeutig als laufend gekennzeichnete Spiele. Ist die Zeitachse nicht eindeutig oder heute nicht verfügbar, bleibt die vorherige Scrollposition erhalten, soweit möglich. **Aktuelle Position** stellt die Position vor dem Reload wieder her; **Seitenanfang** setzt sie zurück. Die Auswahl wird lokal im Browser gespeichert.
+4. Unter **Nach Aktualisierung** den gewünschten Scrollmodus wählen (bei gestoppter Automatik): **Aktuelle Uhrzeit** (Standard) priorisiert die vollständigen Karten eindeutig als laufend gekennzeichneter Spiele unabhängig von der Uhrzeit. Sind keine laufenden Matches erkennbar, dient die Berliner Uhrzeit als Ziel. Passen die laufenden Karten nicht gemeinsam ins Fenster, versucht die Erweiterung eine vorübergehende lokale Verkleinerung der Anzeige (bis 60 %); falls dies nicht gelingt, meldet sie die nicht bestätigte Sichtbarkeit. Ist die Zeitachse nicht eindeutig oder heute nicht verfügbar, bleibt die vorherige Scrollposition erhalten, soweit möglich. **Aktuelle Position** stellt die Position vor dem Reload wieder her; **Seitenanfang** setzt sie zurück. Die Auswahl wird lokal im Browser gespeichert.
 5. Im Add-on **Automatik starten**. Ziel ist immer der aktuelle Kalendertag in Europe/Berlin. Standard: 30 Sekunden.
 6. Mit **Automatik stoppen** beenden. **Jetzt aktualisieren** löst einen sofortigen Durchlauf aus.
 

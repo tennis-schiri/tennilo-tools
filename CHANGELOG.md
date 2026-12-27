@@ -1,5 +1,10 @@
 # Versionsverlauf
 
+## 0.3.3 – 2026-12-27
+- Laufende Matches haben Vorrang vor der Uhrzeit: gesamte Karten am oberen sichtbaren Rand ausrichten, auch bei Verspätungen.
+- Gemeinsame vertikale und horizontale Sichtbarkeit prüfen; bei Bedarf lokal und vorübergehend einpassen, sofern lesbar genug.
+- Keine Änderung von Turnierdaten oder Browser-Zoom. Vollständigkeit bei nicht erkannter Kartenstruktur oder zu kleinem Fenster ausdrücklich nicht bestätigt.
+
 ## 0.3.2 – 2026-12-27
 - Drei lokal gespeicherte Scrollmodi nach AutoRefresh: aktuelle Uhrzeit (Standard), aktuelle Position, Seitenanfang.
 - Automatische Zeitausrichtung mit Vorrang für erkennbare laufende Spiele und Positions-Fallback bei unklarer Zeitachse.
