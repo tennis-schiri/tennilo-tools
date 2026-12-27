@@ -1,5 +1,10 @@
 # Versionsverlauf
 
+## 0.3.7 – 2026-12-27
+- Eine vorübergehend nicht erkannte Matchleiste oder fehlgeschlagene Datumserkennung stoppt den AutoRefresh nicht mehr, solange das richtige Cockpit bestätigt ist.
+- Status nennt ausdrücklich, ob die Automatik weiterläuft und ob der nächste Reload die Matchleiste erneut versucht.
+- Sicherheitsstopps bei anderem Turnier, verlassener Seite, abgelaufener Anmeldung und ausgeschöpften Netzwerk-Wiederholungen bleiben erhalten.
+
 ## 0.3.6 – 2026-12-27
 - Matchleiste nach Reload über mehrere Sekunden auf stabil geschlossen prüfen; höchstens zwei Korrekturen bei eindeutig offenem Zustand.
 - Spät erscheinenden oder verschobenen, eindeutig wiedererkannten Schalter berücksichtigen.

@@ -136,6 +136,18 @@ function sameTarget(a,b){
   return !!x&&!!y&&x.d===y.d&&x.mo===y.mo&&(!x.y||!y.y||x.y===y.y);
 }
 function guard(s,token){if(!s.active||s.token!==token)throw Error("Abgebrochen");}
+// Presentation controls are optional. Keep the refresh running after their
+// failure, but only when the intended cockpit is still actually present.
+async function confirmCockpit(id,s,token){
+  guard(s,token);
+  const tab=await browser.tabs.get(id);
+  guard(s,token);
+  if(hasNetworkFailure(id,s)||offline())throw transient("Netzwerkverbindung unterbrochen");
+  const page=classify(tab.url);
+  if(!page||page.kind!=="cockpit"||page.id!==s.tournament)throw Error("Anzeige-Tab wurde verlassen oder Anmeldung abgelaufen");
+  if(tab.status!=="complete")await ready(id,s,token,p=>p.kind==="cockpit");
+  guard(s,token);
+}
 async function restoreTarget(id,s,token,next){
   s.day=todayTarget();
   guard(s,token);
@@ -197,20 +209,42 @@ async function refresh(id){
       await sleep(1000);
       next=await ready(id,s,token,p=>p.kind==="cockpit");
     }
-    const dayResult=await restoreTarget(id,s,token,next);
+    let dayResult="unknown";
+    try{dayResult=await restoreTarget(id,s,token,next);}
+    catch(e){
+      if(e.transient||hasNetworkFailure(id,s)||offline())throw e;
+      await confirmCockpit(id,s,token);
+      // A late or unavailable date control is a display warning, not a reason
+      // to abandon an otherwise healthy, verified tournament page.
+    }
     guard(s,token);
     const panel=s.learn.panel?.id===s.tournament?s.learn.panel.locator:null;
-    let panelResult=null;
+    let panelResult=null,panelLookupFailed=false;
     if(panel){
       // During late DOM replacement the trained control can briefly disappear.
       // Retry the lookup, not the toggle, until one action/closed state succeeds.
       let result=null;
-      for(const wait of [0,350,700,1000]){
-        if(wait)await sleep(wait);guard(s,token);
-        result=await send(id,{type:"clickLearned",locator:panel,panel:true,tournament:s.tournament});
-        if(result.clicked||result.closed)break;
+      try{
+        for(const wait of [0,350,700,1000]){
+          if(wait)await sleep(wait);guard(s,token);
+          try{result=await send(id,{type:"clickLearned",locator:panel,panel:true,tournament:s.tournament});}
+          catch(e){
+            if(e.transient||hasNetworkFailure(id,s)||offline())throw e;
+            await confirmCockpit(id,s,token);
+            result=null;
+          }
+          if(result?.clicked||result?.closed)break;
+        }
+      }catch(e){
+        if(e.transient||hasNetworkFailure(id,s)||offline())throw e;
+        await confirmCockpit(id,s,token);
       }
-      if(!result?.clicked&&!result?.closed)throw Error("Matchleiste nicht eindeutig erkannt; neu anlernen");
+      if(!result?.clicked&&!result?.closed){
+        // No guessed click and no automatic stop. The next refresh can retry
+        // the panel; tournament navigation/security checks remain mandatory.
+        await confirmCockpit(id,s,token);
+        panelLookupFailed=true;
+      }
     }
     if(s.token!==token||!s.active)return;
     // Scroll only after date selection and panel layout have settled. Scrolling
@@ -261,14 +295,15 @@ async function refresh(id){
         if(panelResult)panelResult={...panelResult,stable:closedSamples>=2};
       }catch{panelResult=null;}
     }
-    guard(s,token);
+    await confirmCockpit(id,s,token);
     s.scrollSnapshot=null;
     // Do not falsely label a future or past tournament date as today.
     s.last=new Date().toISOString();s.dayResult=dayResult;
-    s.status=dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar";
+    s.status="Automatik aktiv · "+(dayResult==="confirmed"?"Cockpit geladen · Heute "+s.day.date.label:dayResult==="unavailable"?"Cockpit geladen · Heute nicht verfügbar (Testansicht)":"Cockpit geladen · Datum nicht erkennbar");
     if(!panel)s.status+=" · Matchleiste nicht angelernt";
     else if(panelResult?.state==="closed"&&panelResult.verified&&panelResult.stable)s.status+=" · Matchleiste geschlossen";
-    else if(panelResult?.state==="open"&&panelResult.verified)s.status+=" · Matchleiste weiterhin offen";
+    else if(panelResult?.state==="open"&&panelResult.verified)s.status+=" · Matchleiste weiterhin offen – nächster Versuch beim Reload";
+    else if(panelLookupFailed)s.status+=" · Matchleiste nicht eindeutig erkannt – AutoRefresh läuft weiter";
     else s.status+=" · Matchleiste nicht bestätigt – ggf. neu anlernen";
     if(scrollMode(s.scrollMode)==="time"&&scrollResult?.fallback)s.status+=scrollResult.ok?" · Uhrzeit nicht erkannt, Position als Ersatz":" · Uhrzeit und vorherige Position nicht verfügbar";
     if(scrollMode(s.scrollMode)==="time"&&scrollResult?.running){
