@@ -24,9 +24,9 @@ function setup(session={},alarms={},tabUrl=cockpit){
   const run=code=>vm.runInContext(code,context);
   return {run,session,alarms,alarmEvent,browser};
 }
-async function start(s){
+async function start(s,seconds=30){
   await s.run("ttReady");
-  await s.run('(()=>{const s=state(7);s.active=true;s.scrollMode="position";s.tournament="954878";s.cockpitUrl="'+cockpit+'";return schedule(7,s);})()');
+  await s.run('(()=>{const s=state(7);s.active=true;s.seconds='+seconds+';s.scrollMode="position";s.tournament="954878";s.cockpitUrl="'+cockpit+'";return schedule(7,s);})()');
 }
 test("manifest MV3, narrow host and no Firefox update URL",()=>{
   const m=JSON.parse(out["manifest.json"]);
@@ -101,4 +101,18 @@ test("bridge responds asynchronously and propagates errors",async()=>{
   assert.equal(response,42);
   const error=await new Promise(resolve=>listener({fail:true},{},resolve));
   assert.equal(error.__ttError,"expected");
+});
+
+test("long Chromium intervals are selectable, scheduled and restored",async()=>{
+  for(const [seconds,minutes] of [[300,5],[900,15],[1800,30]]){
+    assert.ok(out["popup.html"].includes('value="'+seconds+'">'+minutes+' Minuten'));
+    const s=setup();const before=Date.now();await start(s,seconds);
+    const saved=s.session["tools.active.tab.v1.7"];
+    assert.equal(saved.seconds,seconds);
+    assert.ok(saved.due>=before+seconds*1000&&saved.due<=Date.now()+seconds*1000);
+    assert.equal(s.alarms["tools.refresh.tab.7"].when,saved.due);
+    const restart=setup(s.session,s.alarms);await restart.run("ttReady");
+    assert.equal(restart.run("state(7).seconds"),seconds);
+    assert.equal(restart.run("state(7).active"),true);
+  }
 });

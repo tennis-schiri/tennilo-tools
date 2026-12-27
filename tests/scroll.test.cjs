@@ -188,3 +188,21 @@ test("status class supports explicit running state but not generic active or col
   assert.equal(f.run('explicitRunning({children:[],textContent:"",getAttribute:n=>n==="class"?"match-card matchStatusRunning":null})'),true);
   assert.equal(f.run('explicitRunning({children:[],textContent:"",getAttribute:n=>n==="class"?"match-card active green":null})'),false);
 });
+
+test("long Firefox intervals are selectable and persist locally",async()=>{
+  const storage={};
+  for(const [seconds,minutes] of [[300,5],[900,15],[1800,30]]){
+    assert.ok(fs.readFileSync("popup.html","utf8").includes('value="'+seconds+'">'+minutes+' Minuten'));
+    const f=backgroundFixture(storage);
+    await f.send("interval",{seconds});
+    assert.equal((await backgroundFixture(storage).send("status")).seconds,seconds);
+  }
+});
+test("Firefox schedules long intervals in milliseconds",()=>{
+  const delays=[],ev=()=>({addListener(){}});
+  const browser={runtime:{onUpdateAvailable:ev(),onMessage:ev()},webNavigation:{onErrorOccurred:ev()},tabs:{onRemoved:ev()},commands:{onCommand:ev()}};
+  const c=vm.createContext({browser,URL,Intl,setTimeout:(fn,delay)=>{delays.push(delay);return 1;},clearTimeout(){}});
+  vm.runInContext(fs.readFileSync("background.js","utf8"),c);
+  for(const seconds of [300,900,1800])vm.runInContext('schedule(1,{active:true,seconds:'+seconds+'})',c);
+  assert.deepEqual(delays,[300000,900000,1800000]);
+});

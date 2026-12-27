@@ -12,7 +12,7 @@ function transformBackground(source,scheduler){
   let s=bridge(source);
   const edit=(old,replacement,label=old.slice(0,55))=>{s=replaceOnce(s,old,replacement,label);};
   edit('const states = new Map();','const states = new Map();\n'+scheduler);
-  edit('const INTERVALS = [15,30,60,120];','const INTERVALS = [30,60,120];');
+  edit('const INTERVALS = [15,30,60,120,300,900,1800];','const INTERVALS = [30,60,120,300,900,1800];');
   edit('const RETRY_SECONDS = [10,20,40,60,120];','const RETRY_SECONDS = [30,30,40,60,120];');
   edit('ttBrowser.runtime.onUpdateAvailable.addListener(details=>{\n  pendingUpdate=details.version||"neu";\n  applyPendingUpdate();\n});','ttBrowser.runtime.onUpdateAvailable.addListener(details=>{\n  void ttReady.then(()=>{pendingUpdate=details.version||"neu";applyPendingUpdate();}).catch(console.error);\n});');
   edit('/^(?:NS_ERROR_(?:NET_TIMEOUT|CONNECTION_REFUSED|NET_RESET|NET_INTERRUPT|UNKNOWN_HOST|OFFLINE|PROXY_CONNECTION_REFUSED|NET_PARTIAL_TRANSFER|NET_INADEQUATE_SECURITY))$/','/^net::ERR_(?:TIMED_OUT|CONNECTION_TIMED_OUT|CONNECTION_REFUSED|CONNECTION_RESET|CONNECTION_CLOSED|CONNECTION_ABORTED|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED|NETWORK_CHANGED|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED|EMPTY_RESPONSE)$/');

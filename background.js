@@ -10,7 +10,7 @@ browser.runtime.onUpdateAvailable.addListener(details=>{
   applyPendingUpdate();
 });
 // Local profiles store only learned control locators and refresh preferences.
-const INTERVALS = [15,30,60,120];
+const INTERVALS = [15,30,60,120,300,900,1800];
 const RETRY_SECONDS = [10,20,40,60,120];
 const networkErrors = new Map();
 // Firefox reports network failures separately from login redirects.

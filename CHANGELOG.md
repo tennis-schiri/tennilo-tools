@@ -1,5 +1,9 @@
 # Versionsverlauf
 
+## 0.3.4 – 2026-12-27
+- Zusätzliche Aktualisierungsintervalle: 5, 15 und 30 Minuten in Firefox, Chrome und Edge.
+- Standardintervall und bisherige Auswahl bleiben unverändert.
+
 ## 0.3.3 – 2026-12-27
 - Laufende Matches haben Vorrang vor der Uhrzeit: gesamte Karten am oberen sichtbaren Rand ausrichten, auch bei Verspätungen.
 - Gemeinsame vertikale und horizontale Sichtbarkeit prüfen; bei Bedarf lokal und vorübergehend einpassen, sofern lesbar genug.
